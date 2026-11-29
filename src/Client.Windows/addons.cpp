@@ -45,10 +45,14 @@ Bytes selection_bytes(const std::set<std::string>& ids) {
         {"definitions",Json::Array(paths.begin(),paths.end())}}).dump());
 }
 Files select_files(const Path& root,Files files,const std::string& id,bool all) {
-    if(!all&&id.empty()&&!exists(under(root,selection_path)))return files;
+    const bool has_selection=exists(under(root,selection_path));
+    if(all){
+        if(has_selection)files.emplace(selection_path,Bytes{});
+        return files;
+    }
+    if(id.empty()&&!has_selection)return files;
     auto ids=selection(root);
-    if(all)for(const auto& item:addon_catalog())ids.insert(item.at("id").get<std::string>());
-    else if(!id.empty()){definition(id);if(!exists(under(root,"Addons/Runtime/Addons.dll")))ids.clear();ids.insert(id);}
+    if(!id.empty()){definition(id);if(!exists(under(root,"Addons/Runtime/Addons.dll")))ids.clear();ids.insert(id);}
     for(auto it=files.begin();it!=files.end();) {
         bool selected=!ends(it->first,"/addon.ini");
         for(const auto& selected_id:ids)for(const auto& path:definition_paths(definition(selected_id)))if(path==it->first)selected=true;
@@ -61,6 +65,7 @@ bool allowed(const std::string& path) {
     return std::count(path.begin(),path.end(),'/')==2&&((path.find("Addons/Licenses/")==0&&ends(path,".txt"))||(path.find("Addons/")==0&&ends(path,"/addon.ini")));
 }
 bool preserve(const std::string& path) {return ends(lower(path),".ini")||path.find("Addons/Licenses/")==0;}
+bool removable_selection_file(const std::string& path) {return path==selection_path||definition_path(path);}
 Bytes addon_read(const Path& path) {auto data=read(path,maximum_file);require(!data.empty(),"Invalid empty addon file.");return data;}
 Json current(const Path& root,const std::string& path) {Path file=under(root,path);return exists(file)?Json(hash(addon_read(file))):Json(nullptr);}
 std::string identity() {GUID id;require(SUCCEEDED(CoCreateGuid(&id)),"Cannot create addon transaction.");return hex(reinterpret_cast<const unsigned char*>(&id),sizeof id);}
@@ -119,7 +124,9 @@ Files prepare(const Path& root,const Json& manifest,Files files) {
     }
     for(auto& file:files)if(definition_path(file.first)&&!exists(under(root,file.first))&&exists(under(root,saved_path(file.first))))file.second=addon_read(under(root,saved_path(file.first)));
     for(auto it=files.begin();it!=files.end();) {Path target=under(root,it->first);if(exists(target)&&(preserve(it->first)||hash(addon_read(target))==hash(it->second)))it=files.erase(it);else ++it;}
-    if(files.count(selection_path)||exists(under(root,selection_path))){auto ids=files.count(selection_path)?selection_ids(parse(files.at(selection_path))):selection(root);
+    const auto marker=files.find(selection_path);
+    const bool selected=marker==files.end()?exists(under(root,selection_path)):!marker->second.empty();
+    if(selected){auto ids=marker==files.end()?selection(root):selection_ids(parse(marker->second));
         for(const auto& item:addon_catalog())if(!ids.count(item.at("id")))for(const auto& path:definition_paths(item))if(exists(under(root,path))){files[saved_path(path)]=addon_read(under(root,path));files[path]=Bytes{};}
     }
     return files;
@@ -131,7 +138,7 @@ void recover_one(const Path& root,bool removal) {
     Path backup=backup_path(root,id,removal);std::set<std::string> seen;Files originals;
     for(const auto& entry:entries) {
         std::string name=entry.at("path");Json before=entry.at(removal?"hash":"before"),after=entry.at(removal?"replacementHash":"after");
-        require(allowed(name)&&(!removal||name=="d3d9.dll"||name=="Addons/Runtime/Addons.dll")&&seen.insert(lower(name)).second&&(before.is_null()?!removal:valid_hash(before))&&(after.is_null()?(removal||(definition_path(name)&&!before.is_null())):valid_hash(after))&&(!removal||after.is_null()||name=="d3d9.dll"),"Invalid addon recovery file.");under(root,name);
+        require(allowed(name)&&(!removal||name=="d3d9.dll"||name=="Addons/Runtime/Addons.dll")&&seen.insert(lower(name)).second&&(before.is_null()?!removal:valid_hash(before))&&(after.is_null()?(removal||(removable_selection_file(name)&&!before.is_null())):valid_hash(after))&&(!removal||after.is_null()||name=="d3d9.dll"),"Invalid addon recovery file.");under(root,name);
         if(!committed) {
             if(!before.is_null()) {auto data=addon_read(under(backup,name));require(hash(data)==before,"Addon recovery backup verification failed.");originals.emplace(name,std::move(data));}
             auto now=current(root,name);require(now==before||now==after||(removal&&now.is_null()),"An addon was edited during installation. Files and backups were preserved.");
@@ -149,8 +156,8 @@ void apply(const Path& root,const Files& files,bool removal,const Guard& guard,c
     if(files.empty())return;require(files.size()<=(removal?2u:160u),"Invalid addon transaction.");std::set<std::string> seen;Json entries=Json::array();
     std::string id=identity();Path backup=backup_path(root,id,removal);
     for(const auto& file:files) {
-        if(file.first==selection_path){require(file.second.size()<=8192,"Invalid addon selection size.");selection_ids(parse(file.second));}
-        require(allowed(file.first)&&(!removal||file.first=="d3d9.dll"||file.first=="Addons/Runtime/Addons.dll")&&(removal||!file.second.empty()||definition_path(file.first))&&file.second.size()<=maximum_file&&seen.insert(lower(file.first)).second,"Invalid addon transaction file.");
+        if(file.first==selection_path&&!file.second.empty()){require(file.second.size()<=8192,"Invalid addon selection size.");selection_ids(parse(file.second));}
+        require(allowed(file.first)&&(!removal||file.first=="d3d9.dll"||file.first=="Addons/Runtime/Addons.dll")&&(removal||!file.second.empty()||removable_selection_file(file.first))&&file.second.size()<=maximum_file&&seen.insert(lower(file.first)).second,"Invalid addon transaction file.");
         Json before=current(root,file.first),after=file.second.empty()?Json(nullptr):Json(hash(file.second));require(!removal||!before.is_null(),"The addon selected for removal is missing.");
         require(!after.is_null()||!before.is_null(),"The addon selected for removal is missing.");
         entries.push_back({{"path",file.first},{removal?"hash":"before",before},{removal?"replacementHash":"after",after}});
