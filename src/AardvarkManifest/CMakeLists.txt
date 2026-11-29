@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.15)
+project(AardvarkManifest VERSION 1.0.0 LANGUAGES CXX)
+
+add_library(AardvarkManifest STATIC json.cpp)
+add_library(AardvarkManifest::Json ALIAS AardvarkManifest)
+target_include_directories(AardvarkManifest PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(AardvarkManifest PUBLIC cxx_std_17)
+
+option(AARDVARK_MANIFEST_TESTS "Build the JSON contract tests" OFF)
+if(AARDVARK_MANIFEST_TESTS)
+    enable_testing()
+    add_executable(AardvarkManifestTests tests.cpp)
+    target_link_libraries(AardvarkManifestTests PRIVATE AardvarkManifest)
+    add_test(NAME AardvarkManifestContract COMMAND AardvarkManifestTests)
+endif()
