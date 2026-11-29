@@ -3,6 +3,7 @@
 #include "windows_media_setup.h"
 #include <commctrl.h>
 #include <gdiplus.h>
+#include <chrono>
 #include <cmath>
 #include <optional>
 #include <tuple>
@@ -40,12 +41,14 @@ static std::wstring status=L"Checking for updates",detail=L"Connecting to the re
 static HWND mediaHelp=nullptr;
 static HWND addonInstallAll=nullptr,addonRemoveAll=nullptr;
 static HWND createShortcut=nullptr,monitorHint=nullptr;
+static HWND slideshow=nullptr;
 static bool desktopShortcut=true;
 static const char* mediaHelpUrl=nullptr;
 static bool statusVisible() { return busy||!detail.empty(); }
 static int guideExtra() { return mediaHelpUrl?90:detail==wide(ApplicationControlHelp)?76:0; }
 static int settings_space() { return statusVisible()?275+guideExtra():186; }
 static void layout(HWND hwnd);
+static void layout_artwork(const RECT& client);
 static void layout_addon_rows();
 static void monitor_choices(){
     monitors=game_monitors();std::string saved=selected_monitor();int selected=0;SendMessageW(gameMonitor,CB_RESETCONTENT,0,0);SendMessageW(gameMonitor,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Use game settings"));
@@ -64,11 +67,13 @@ static void monitor_choices(){
     SendMessageW(gameMonitor,CB_SETCURSEL,selected,0);
 }
 static uint64_t completed=0,total=0;
-static std::unique_ptr<Gdiplus::Bitmap> background,artwork,previousArtwork,logo;
-static constexpr int firstArtwork=301,artworkCount=24,artworkTop=102,fadeMillis=450;
+static std::unique_ptr<Gdiplus::Bitmap> background,logo;
+static constexpr int firstArtwork=301,artworkCount=24,artworkTop=102;
+static constexpr int artworkWidth=1024,artworkSourceTop=224,artworkHeight=548;
+static constexpr auto fadeDuration=std::chrono::milliseconds(450);
 static constexpr UINT_PTR artworkTimer=1,fadeTimer=2,updateTimer=3;
-static int artworkIndex=0;
-static DWORD fadeStart=0;
+static int artworkIndex=0,nextArtworkIndex=1;
+static std::chrono::steady_clock::time_point fadeStart;
 static Path checkedRoot;
 struct Updates {
     std::optional<std::string> game,addons,launcher;
@@ -107,6 +112,91 @@ static std::unique_ptr<Gdiplus::Bitmap> bitmap(int id) {
     stream->Release();
     require(copy&&copy->GetLastStatus()==Gdiplus::Ok,"Cannot decode launcher artwork.");
     return copy;
+}
+struct ArtworkImage {
+    explicit ArtworkImage(int index):source(bitmap(firstArtwork+index)){}
+    ~ArtworkImage(){if(scaled)DeleteObject(scaled);}
+    std::unique_ptr<Gdiplus::Bitmap> source;
+    HBITMAP scaled=nullptr;
+    int scaledWidth=0,scaledHeight=0;
+
+    bool prepare(int width,int height) {
+        using namespace Gdiplus;
+        if(scaled&&scaledWidth==width&&scaledHeight==height)return true;
+        Bitmap resized(width,height,PixelFormat32bppPARGB);
+        {
+            Graphics graphics(&resized);
+            graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+            if(graphics.DrawImage(source.get(),Rect(0,0,width,height),0,artworkSourceTop,
+                artworkWidth,artworkHeight,UnitPixel)!=Ok)return false;
+            const int edge=pixels(2);
+            const Pen frame(Color(0xff9e793e),static_cast<REAL>(edge));
+            graphics.DrawRectangle(&frame,edge/2,edge/2,width-edge,height-edge);
+        }
+        HBITMAP ready=nullptr;
+        if(resized.GetHBITMAP(Color(0xff100e0c),&ready)!=Ok||!ready)return false;
+        if(scaled)DeleteObject(scaled);
+        scaled=ready;
+        scaledWidth=width;
+        scaledHeight=height;
+        return true;
+    }
+};
+struct ArtworkCanvas {
+    HDC source=nullptr,blend=nullptr;
+    HBITMAP surface=nullptr;
+    HGDIOBJ original=nullptr;
+    int width=0,height=0;
+
+    bool prepare(HDC output,int w,int h) {
+        if(!source)source=CreateCompatibleDC(output);
+        if(!blend)blend=CreateCompatibleDC(output);
+        if(!source||!blend)return false;
+        if(surface&&width==w&&height==h)return true;
+        HBITMAP next=CreateCompatibleBitmap(output,w,h);
+        if(!next)return false;
+        const HGDIOBJ previous=SelectObject(blend,next);
+        if(!previous) {DeleteObject(next);return false;}
+        if(surface)DeleteObject(surface);
+        else original=previous;
+        surface=next;
+        width=w;
+        height=h;
+        return true;
+    }
+    void clear() {
+        if(surface) {
+            SelectObject(blend,original);
+            DeleteObject(surface);
+        }
+        if(blend)DeleteDC(blend);
+        if(source)DeleteDC(source);
+    }
+};
+static ArtworkCanvas artworkCanvas;
+static std::unique_ptr<ArtworkImage> artwork,previousArtwork;
+struct ArtworkLoad {
+    int index,width,height;
+    std::unique_ptr<ArtworkImage> image;
+};
+static ArtworkLoad nextArtwork{};
+static HANDLE artworkLoader=nullptr;
+static DWORD WINAPI load_artwork(void* data) {
+    auto& pending=*static_cast<ArtworkLoad*>(data);
+    try {
+        auto image=std::make_unique<ArtworkImage>(pending.index);
+        if(pending.width>0&&pending.height>0&&!image->prepare(pending.width,pending.height))return 0;
+        pending.image=std::move(image);
+    } catch(const std::exception&) {}
+    return 0;
+}
+static void prepare_next_artwork() {
+    if(artworkLoader)return;
+    RECT visible{};
+    GetClientRect(slideshow,&visible);
+    nextArtwork={nextArtworkIndex,static_cast<int>(visible.right),static_cast<int>(visible.bottom),{}};
+    artworkLoader=CreateThread(nullptr,0,load_artwork,&nextArtwork,0,nullptr);
+    if(artworkLoader)nextArtworkIndex=(nextArtworkIndex+1)%artworkCount;
 }
 static void check_updates(Done& result) {
     result.checkedReleases=true;
@@ -252,6 +342,7 @@ static void layout(HWND hwnd) {
     move(discord,left+content-68,linksTop,68,28);
     move(leaderboard,left,linksTop+34,104,28);
     move(desync,left+content-124,linksTop+34,124,28);
+    layout_artwork(r);
     InvalidateRect(hwnd,nullptr,FALSE);
 }
 static void text(HDC dc,const std::wstring& value,RECT rect,COLORREF color,
@@ -566,42 +657,93 @@ static RECT artwork_bounds(int width,int height) {
     const int bottom=height-pixels(settings_space()+32);
     return {left,pixels(artworkTop),width-left,bottom};
 }
-static void invalidate_artwork(HWND hwnd) {
-    if(addonsOpen)return;
-    RECT bounds;
-    GetClientRect(hwnd,&bounds);
-    const RECT frame=artwork_bounds(bounds.right,bounds.bottom);
-    InvalidateRect(hwnd,&frame,FALSE);
+static void layout_artwork(const RECT& client) {
+    if(!slideshow)return;
+    const RECT area=artwork_bounds(client.right,client.bottom);
+    const LONG width=area.right-area.left,height=area.bottom-area.top;
+    const bool visible=(GetWindowLongW(slideshow,GWL_STYLE)&WS_VISIBLE)!=0;
+    if(addonsOpen||width<=0||height<pixels(112)) {
+        if(visible)ShowWindow(slideshow,SW_HIDE);
+        return;
+    }
+    const float scale=std::min(static_cast<float>(width)/artworkWidth,
+        static_cast<float>(height)/artworkHeight);
+    const int imageWidth=static_cast<int>(std::lround(artworkWidth*scale));
+    const int imageHeight=static_cast<int>(std::lround(artworkHeight*scale));
+    const int x=area.left+(width-imageWidth)/2,y=area.top+(height-imageHeight)/2;
+    RECT current{};
+    GetWindowRect(slideshow,&current);
+    MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&current),2);
+    if(current.left!=x||current.top!=y||current.right-current.left!=imageWidth||current.bottom-current.top!=imageHeight)
+        MoveWindow(slideshow,x,y,imageWidth,imageHeight,TRUE);
+    if(!visible)ShowWindow(slideshow,SW_SHOWNA);
 }
 static void advance_artwork(HWND hwnd) {
-    const int next=(artworkIndex+1)%artworkCount;
-    auto image=bitmap(firstArtwork+next);
+    if(!artworkLoader) {
+        prepare_next_artwork();
+        return;
+    }
+    if(WaitForSingleObject(artworkLoader,0)!=WAIT_OBJECT_0)return;
+    CloseHandle(artworkLoader);
+    artworkLoader=nullptr;
+    if(!nextArtwork.image) {
+        prepare_next_artwork();
+        return;
+    }
+    RECT visible{};
+    GetClientRect(slideshow,&visible);
+    if(visible.right<=0||visible.bottom<=0||!nextArtwork.image->prepare(visible.right,visible.bottom)) {
+        nextArtwork.image.reset();
+        prepare_next_artwork();
+        return;
+    }
     previousArtwork=std::move(artwork);
-    artwork=std::move(image);
-    artworkIndex=next;
-    fadeStart=GetTickCount();
-    SetTimer(hwnd,fadeTimer,25,nullptr);
-    invalidate_artwork(hwnd);
+    artwork=std::move(nextArtwork.image);
+    artworkIndex=nextArtwork.index;
+    fadeStart=std::chrono::steady_clock::now();
+    if(!SetTimer(hwnd,fadeTimer,USER_TIMER_MINIMUM,nullptr)) {
+        previousArtwork.reset();
+        prepare_next_artwork();
+    }
+    InvalidateRect(slideshow,nullptr,FALSE);
 }
-static void paint_artwork(Gdiplus::Graphics& graphics,const RECT& rect) {
-    using namespace Gdiplus;
-    if(!artwork||rect.bottom-rect.top<pixels(112))return;
-    const int width=rect.right-rect.left,height=rect.bottom-rect.top;
-    constexpr int sourceWidth=1024,sourceTop=224,sourceHeight=548;
-    const float scale=std::min(static_cast<float>(width)/sourceWidth,static_cast<float>(height)/sourceHeight);
-    const int imageWidth=static_cast<int>(std::lround(sourceWidth*scale));
-    const int imageHeight=static_cast<int>(std::lround(sourceHeight*scale));
-    const Rect fitted(rect.left+(width-imageWidth)/2,rect.top+(height-imageHeight)/2,imageWidth,imageHeight);
-    if(previousArtwork) {
-        graphics.DrawImage(previousArtwork.get(),fitted,0,sourceTop,sourceWidth,sourceHeight,UnitPixel);
-        ColorMatrix matrix={{{1,0,0,0,0},{0,1,0,0,0},{0,0,1,0,0},
-            {0,0,0,std::min(1.f,(GetTickCount()-fadeStart)/static_cast<float>(fadeMillis)),0},{0,0,0,0,1}}};
-        ImageAttributes transition;
-        transition.SetColorMatrix(&matrix);
-        graphics.DrawImage(artwork.get(),fitted,0,sourceTop,sourceWidth,sourceHeight,UnitPixel,&transition);
-    } else graphics.DrawImage(artwork.get(),fitted,0,sourceTop,sourceWidth,sourceHeight,UnitPixel);
-    const Pen border(Color(0xff9e793e),static_cast<REAL>(pixels(2)));
-    graphics.DrawRectangle(&border,fitted.X,fitted.Y,fitted.Width,fitted.Height);
+static void paint_artwork(HWND hwnd,HDC dc) {
+    RECT bounds{};
+    GetClientRect(hwnd,&bounds);
+    const int width=bounds.right,height=bounds.bottom;
+    if(!artwork||width<=0||height<=0||!artwork->prepare(width,height)||
+        !artworkCanvas.prepare(dc,width,height))return;
+    HDC source=artworkCanvas.source;
+    const HGDIOBJ saved=SelectObject(source,artwork->scaled);
+    if(!saved)return;
+    HDC frame=source;
+    if(previousArtwork&&previousArtwork->prepare(width,height)) {
+        SelectObject(source,previousArtwork->scaled);
+        const BOOL copied=BitBlt(artworkCanvas.blend,0,0,width,height,source,0,0,SRCCOPY);
+        SelectObject(source,artwork->scaled);
+        const auto elapsed=std::chrono::steady_clock::now()-fadeStart;
+        const float alpha=std::clamp(std::chrono::duration<float>(elapsed).count()/
+            std::chrono::duration<float>(fadeDuration).count(),0.f,1.f);
+        const BLENDFUNCTION opacity{AC_SRC_OVER,0,static_cast<BYTE>(std::lround(alpha*255)),0};
+        if(copied&&GdiAlphaBlend(artworkCanvas.blend,0,0,width,height,source,0,0,width,height,opacity))
+            frame=artworkCanvas.blend;
+    }
+    BitBlt(dc,0,0,width,height,frame,0,0,SRCCOPY);
+    SelectObject(source,saved);
+}
+static LRESULT CALLBACK artwork_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
+    switch(message) {
+        case WM_ERASEBKGND:return 1;
+        case WM_PAINT:{
+            PAINTSTRUCT paint{};
+            HDC dc=BeginPaint(hwnd,&paint);
+            paint_artwork(hwnd,dc);
+            EndPaint(hwnd,&paint);
+            return 0;
+        }
+        case WM_PRINTCLIENT:paint_artwork(hwnd,reinterpret_cast<HDC>(wp));return 0;
+    }
+    return DefWindowProcW(hwnd,message,wp,lp);
 }
 static void paint_window(HDC dc,const RECT& r) {
     using namespace Gdiplus;
@@ -619,7 +761,6 @@ static void paint_window(HDC dc,const RECT& r) {
     }
     if(!addonsOpen) {
         const auto frame=artwork_bounds(r.right,r.bottom);
-        paint_artwork(graphics,frame);
         const RECT heading={left,frame.bottom+pixels(7),left+width,frame.bottom+pixels(31)};
         text(dc,L"Installation folder",heading,RGB(233,195,105),DT_LEFT|DT_SINGLELINE,buttonFont.get());
     }
@@ -656,15 +797,15 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         case WM_SIZE:if(primary)layout(hwnd);return 0;
         case WM_TIMER:
             if(wp==artworkTimer) {
-                if(!IsIconic(hwnd)) {
-                    try { advance_artwork(hwnd); } catch(const std::exception&) { KillTimer(hwnd,artworkTimer); }
-                }
+                if(!addonsOpen&&!IsIconic(hwnd)&&(GetWindowLongW(slideshow,GWL_STYLE)&WS_VISIBLE))
+                    advance_artwork(hwnd);
             } else if(wp==fadeTimer) {
-                if(GetTickCount()-fadeStart>=fadeMillis) {
+                if(std::chrono::steady_clock::now()-fadeStart>=fadeDuration) {
                     KillTimer(hwnd,fadeTimer);
                     previousArtwork.reset();
+                    prepare_next_artwork();
                 }
-                invalidate_artwork(hwnd);
+                if(!addonsOpen&&!IsIconic(hwnd))InvalidateRect(slideshow,nullptr,FALSE);
             } else if(wp==updateTimer&&!addonsOpen&&!busy)run(0);
             return 0;
         case WM_GETMINMAXINFO:{auto limits=reinterpret_cast<MINMAXINFO*>(lp);limits->ptMinTrackSize={pixels(600),pixels(530)};return 0;}
@@ -806,7 +947,7 @@ int legacy_ui(bool smoke,const Path& previews,const Path& previewRoot) {
         return result;
     };
     compactFont=regular(12);bodyFont=regular(13);buttonFont=regular(14);titleFont=regular(17);
-    background=bitmap(201);artwork=bitmap(firstArtwork);logo=bitmap(203);
+    background=bitmap(201);artwork=std::make_unique<ArtworkImage>(0);logo=bitmap(203);
     font=CreateFontW(-pixels(13),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,fontResource?L"Source Serif 4":L"Georgia");
     require(font!=nullptr,"Cannot initialize launcher text.");
@@ -816,7 +957,16 @@ int legacy_ui(bool smoke,const Path& previews,const Path& previewRoot) {
     if(!previewRoot.empty())root=game_root(previewRoot);
     WNDCLASSW cls{};cls.lpfnWndProc=procedure;cls.hInstance=GetModuleHandleW(nullptr);cls.lpszClassName=L"DungeonRunnersWindowsLauncher";cls.hCursor=LoadCursor(nullptr,IDC_ARROW);cls.hIcon=LoadIconW(cls.hInstance,MAKEINTRESOURCEW(1));require(RegisterClassW(&cls)!=0,"Cannot register launcher window.");
     RECT desktop;SystemParametersInfoW(SPI_GETWORKAREA,0,&desktop,0);int width=std::min<int>(pixels(960),desktop.right-desktop.left),height=std::min<int>(pixels(800),desktop.bottom-desktop.top);
-    window=CreateWindowExW(0,cls.lpszClassName,L"Dungeon Runners - Reborn",WS_OVERLAPPEDWINDOW,desktop.left+(desktop.right-desktop.left-width)/2,desktop.top+(desktop.bottom-desktop.top-height)/2,width,height,nullptr,nullptr,cls.hInstance,nullptr);require(window!=nullptr,"Cannot open launcher window.");
+    window=CreateWindowExW(0,cls.lpszClassName,L"Dungeon Runners - Reborn",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,desktop.left+(desktop.right-desktop.left-width)/2,desktop.top+(desktop.bottom-desktop.top-height)/2,width,height,nullptr,nullptr,cls.hInstance,nullptr);require(window!=nullptr,"Cannot open launcher window.");
+    WNDCLASSW artworkClass{};
+    artworkClass.lpfnWndProc=artwork_proc;
+    artworkClass.hInstance=cls.hInstance;
+    artworkClass.hCursor=cls.hCursor;
+    artworkClass.lpszClassName=L"DungeonRunnersLauncherArtwork";
+    require(RegisterClassW(&artworkClass)!=0,"Cannot register the slideshow.");
+    slideshow=CreateWindowExW(0,artworkClass.lpszClassName,L"",WS_CHILD|WS_CLIPSIBLINGS,
+        0,0,100,100,window,nullptr,cls.hInstance,nullptr);
+    require(slideshow!=nullptr,"Cannot open the slideshow.");
     auto button=[&](int id,const wchar_t* label){return CreateWindowExW(0,L"BUTTON",label,WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,0,0,100,30,window,reinterpret_cast<HMENU>(static_cast<intptr_t>(id)),cls.hInstance,nullptr);};
     primary=button(1,L"Install game");update=button(2,L"Update");repair=button(3,L"Repair");browse=button(4,L"Browse");cancel=button(5,L"Cancel");addons=button(6,L"Addons");addonClose=button(9,L"Close");website=button(10,L"Website");armory=button(11,L"Armory");discord=button(12,L"Discord");folder=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",root.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,0,0,100,25,window,nullptr,cls.hInstance,nullptr);SendMessageW(folder,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
     leaderboard=button(13,L"Leaderboard");
@@ -862,6 +1012,7 @@ int legacy_ui(bool smoke,const Path& previews,const Path& previewRoot) {
         SendMessageW(combo,CB_SETITEMHEIGHT,static_cast<WPARAM>(-1),pixels(26));
     }
     refresh();
+    if(!smoke||!previewRoot.empty())prepare_next_artwork();
     if(!previews.empty()){
         folders(previews);status=L"Ready";detail=L"";layout(window);
         if(!previewRoot.empty()) {
@@ -904,6 +1055,13 @@ int legacy_ui(bool smoke,const Path& previews,const Path& previewRoot) {
         ShowWindow(window,SW_SHOW);UpdateWindow(window);run(0);
     }
     MSG message;while(GetMessageW(&message,nullptr,0,0)>0){if(message.message==WM_KEYDOWN&&message.wParam==VK_ESCAPE){if(addonsOpen){addonsOpen=false;refresh();InvalidateRect(window,nullptr,FALSE);}else SendMessageW(window,WM_CLOSE,0,0);continue;}if(!IsDialogMessageW(window,&message)){TranslateMessage(&message);DispatchMessageW(&message);}}
+    if(artworkLoader) {
+        WaitForSingleObject(artworkLoader,INFINITE);
+        CloseHandle(artworkLoader);
+        artworkLoader=nullptr;
+    }
+    nextArtwork.image.reset();
+    artworkCanvas.clear();
     background.reset();artwork.reset();previousArtwork.reset();logo.reset();buttonLabels.clear();
     titleFont.reset();bodyFont.reset();buttonFont.reset();compactFont.reset();fontCollection.reset();
     DeleteObject(font);DeleteObject(fieldBrush);
