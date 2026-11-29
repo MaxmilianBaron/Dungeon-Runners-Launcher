@@ -74,11 +74,12 @@ $resources = @(
     (Resource-Line 105 'RCDATA' $identity)
     (Resource-Line 106 'RCDATA' (Join-Path $projectRoot 'src/Client.Core/addon-catalog.json'))
     (Resource-Line 201 'RCDATA' (Join-Path $projectRoot 'src/Client.Launcher/Assets/AdBackground.png'))
-    (Resource-Line 202 'RCDATA' (Join-Path $projectRoot 'src/Client.Launcher/Assets/Load_01.png'))
     (Resource-Line 203 'RCDATA' (Join-Path $projectRoot 'src/Client.Launcher/Assets/AdFrame_DRLogo.png'))
     (Resource-Line 204 'RCDATA' (Join-Path $source 'Fonts/SourceSerif4-Regular.ttf'))
-    (Resource-Line 205 'RCDATA' (Join-Path $source 'Fonts/SourceSerif4-Bold.ttf'))
 )
+$resources += @(1..24 | ForEach-Object {
+    Resource-Line (300 + $_) 'RCDATA' (Join-Path $projectRoot ('src/Client.Launcher/Assets/Load_{0:D2}.png' -f $_))
+})
 $resourceFile = Join-Path $stage 'installer.rc'
 [IO.File]::WriteAllLines($resourceFile, $resources)
 $build = Join-Path $stage 'build'

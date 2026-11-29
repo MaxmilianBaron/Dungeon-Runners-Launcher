@@ -193,6 +193,26 @@ Files public_files(const Path& root,Json& manifest,const Progress& progress) {
 }
 }
 const Json& addon_catalog() {static const Json catalog=parse(resource(106));return catalog;}
+std::string addon_update_version(const Path& root) {
+    if(!exists(under(root,"Addons/Runtime/Addons.dll")))return {};
+    const auto manifest=public_manifest();
+    const auto& entries=manifest.at("files");
+    require(entries.is_array()&&entries.size()>=2&&entries.size()<=128,"Invalid addon file count.");
+    const bool selective=exists(under(root,selection_path));
+    std::set<std::string> enabled;
+    if(selective)for(const auto& id:selection(root))
+        for(const auto& path:definition_paths(definition(id)))enabled.insert(path);
+    bool different=false;
+    for(const auto& entry:entries) {
+        const std::string path=entry.at("path"),digest=entry.at("sha256");
+        require(allowed(path)&&valid_hash(digest),"Invalid addon file identity.");
+        if(selective&&definition_path(path)&&!enabled.count(path))continue;
+        const Path file=under(root,path);
+        if(!exists(file))different=true;
+        else if(!preserve(path)&&(length(file)>maximum_file||file_hash(file)!=digest))different=true;
+    }
+    return different?manifest.at("version").get<std::string>():std::string{};
+}
 bool addon_installed(const Path& root,const std::string& id) {
     if(!exists(under(root,"Addons/Runtime/Addons.dll")))return false;
     for(const auto& path:definition_paths(definition(id)))if(exists(under(root,path)))return true;

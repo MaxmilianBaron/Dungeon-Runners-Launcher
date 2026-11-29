@@ -107,9 +107,12 @@ void save_monitor(const std::string& selection);
 void launch_game(const Path& root);
 void verify_game_display();
 void requirements(const Path& root, const Progress& progress);
-void entry_points(const Path& root);
+void entry_points(const Path& root, bool desktop_shortcut = true);
 int update_worker(const Path& plan);
 bool update_launcher(const Path& root, const Progress& progress);
-int legacy_ui(bool smoke, const Path& previews = L"");
+std::string launcher_update_version(const Path& root);
+std::string game_update_version(const Path& root, const Json& release);
+std::string addon_update_version(const Path& root);
+int legacy_ui(bool smoke, const Path& previews = L"", const Path& previewRoot = L"");
 int dispatch(const std::vector<Path>& args);
 }

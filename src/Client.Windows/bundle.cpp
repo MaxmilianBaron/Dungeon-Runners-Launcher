@@ -36,7 +36,8 @@ int update_worker(const Path& path) {
         return 1;
     }
 }
-bool update_launcher(const Path& root,const Progress& progress) {
+struct LauncherRelease { std::string tag,url,sha; uint64_t size; };
+static LauncherRelease launcher_release() {
     Json release;
     std::string expectedTag;
     try {
@@ -50,10 +51,25 @@ bool update_launcher(const Path& root,const Progress& progress) {
     Json asset;for(const auto& candidate:release.at("assets"))if(candidate.at("name")=="DungeonRunnersLauncher.exe"){require(asset.is_null(),"Duplicate launcher download.");asset=candidate;}
     require(!asset.is_null(),"The Windows installer is missing from the release.");std::string url=asset.at("browser_download_url"),digest=asset.at("digest");uint64_t size=asset.at("size");
     require(size>0&&size<=268435456&&url=="https://github.com/MaxmilianBaron/Dungeon-Runners-Launcher/releases/download/"+tag+"/DungeonRunnersLauncher.exe"&&digest.find("sha256:")==0&&valid_hash(digest.substr(7)),"The launcher release has no valid download checksum.");
-    std::string sha=digest.substr(7);Path target=under(root,"DungeonRunnersLauncher.exe");if(exists(target)&&file_hash(target)==sha)return false;
+    return {tag,url,digest.substr(7),size};
+}
+std::string launcher_update_version(const Path& root) {
+    const Path target=under(root,"DungeonRunnersLauncher.exe");
+    const Path marker=under(root,".dr-client/launcher.sha256");
+    if(!exists(target)||!exists(marker))return {};
+    const auto installed=string(read(marker,128));
+    require(valid_hash(installed)&&file_hash(target)==installed,"The installed launcher was modified.");
+    const auto latest=launcher_release();
+    return installed!=latest.sha?latest.tag:std::string{};
+}
+bool update_launcher(const Path& root,const Progress& progress) {
+    const auto latest=launcher_release();
+    const auto& sha=latest.sha;
+    const auto size=latest.size;
+    Path target=under(root,"DungeonRunnersLauncher.exe");if(exists(target)&&file_hash(target)==sha)return false;
     require(exists(target)&&string(read(under(root,".dr-client/launcher.sha256"),128))==file_hash(target),"The installed launcher was modified. It was preserved.");
     GUID id;require(SUCCEEDED(CoCreateGuid(&id)),"Cannot create update transaction.");std::string name="launcher-update-";const auto* raw=reinterpret_cast<const unsigned char*>(&id);const char* hex="0123456789abcdef";for(size_t i=0;i<sizeof id;i++){name+=hex[raw[i]>>4];name+=hex[raw[i]&15];}
-    Path stage=under(root,".dr-client/"+name);folders(stage);Path helper=under(stage,"DungeonRunnersLauncher.exe");download(url,helper,size,progress);require(length(helper)==size&&file_hash(helper)==sha,"Launcher download verification failed.");
+    Path stage=under(root,".dr-client/"+name);folders(stage);Path helper=under(stage,"DungeonRunnersLauncher.exe");download(latest.url,helper,size,progress);require(length(helper)==size&&file_hash(helper)==sha,"Launcher download verification failed.");
     HMODULE candidate=LoadLibraryExW(helper.c_str(),nullptr,LOAD_LIBRARY_AS_DATAFILE);bool universal=false;
     if(candidate) {
         HRSRC marker=FindResourceW(candidate,MAKEINTRESOURCEW(105),RT_RCDATA);
@@ -63,13 +79,14 @@ bool update_launcher(const Path& root,const Progress& progress) {
         }
         FreeLibrary(candidate);
     }
-    if(!universal)return false;
+    require(universal,"The published launcher is incompatible with this updater.");
     Json plan={{"root",utf8(root)},{"directory",name},{"previousHash",file_hash(target)},{"newHash",sha},{"parentId",GetCurrentProcessId()},{"parentStart",process_stamp(GetCurrentProcess())}};Path plan_path=under(stage,"plan.json");atomic_write(plan_path,bytes(plan.dump()));
     start(helper,{L"--apply-launcher-update",plan_path},stage,false);
     for(int i=0;i<150;i++){if(exists(under(stage,"ready")))return true;Sleep(100);}atomic_write(under(stage,"cancelled"),{});throw std::runtime_error("The update could not start. Your installed launcher was preserved.");
 }
 int dispatch(const std::vector<Path>& args) {
-    if(args.size()==2&&args[0]==L"--preview-ui")return legacy_ui(true,absolute(args[1]));
+    if((args.size()==2||args.size()==3)&&args[0]==L"--preview-ui")
+        return legacy_ui(true,absolute(args[1]),args.size()==3?absolute(args[2]):Path{});
     if(args.size()==3&&args[0]==L"--verify-addons"){verify_addon_package(game_root(args[1]),args[2]);return 0;}
     if(args.size()==2&&args[0]==L"--apply-launcher-update")return update_worker(args[1]);
     if(args.size()==2&&args[0]==L"--verify-feed") { Json data=manifest(download(feed,131072));write(args[1],bytes(Json({{"version",data.at("version")},{"signatureVerified",true},{"tlsMinimum","1.2"},{"packages",data.at("packages").size()}}).dump(2)));return 0; }
@@ -96,7 +113,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,LPWSTR,int) {
     int result=1;try{result=dr::dispatch(args);}catch(const std::exception& error){
         if(args.size()==2&&(args[0]==L"--self-test"||args[0]==L"--verify-feed"||args[0]==L"--detect"||args[0]==L"--test-https")) {try{dr::write(args[1],dr::bytes(dr::Json({{"error",error.what()}}).dump(2)));}catch(...){}}
         else if(args.size()==3&&args[0]==L"--verify-addons") {try{dr::write(args[2],dr::bytes(dr::Json({{"error",error.what()}}).dump(2)));}catch(...){}}
-        else if(args.size()==2&&args[0]==L"--preview-ui") {try{dr::folders(dr::absolute(args[1]));dr::write(dr::under(dr::absolute(args[1]),"error.json"),dr::bytes(dr::Json({{"error",error.what()}}).dump(2)));}catch(...){}}
+        else if((args.size()==2||args.size()==3)&&args[0]==L"--preview-ui") {try{dr::folders(dr::absolute(args[1]));dr::write(dr::under(dr::absolute(args[1]),"error.json"),dr::bytes(dr::Json({{"error",error.what()}}).dump(2)));}catch(...){}}
         else MessageBoxW(nullptr,dr::wide(error.what()).c_str(),L"Dungeon Runners Launcher",MB_OK|MB_ICONERROR);
     }WSACleanup();return result;
 }

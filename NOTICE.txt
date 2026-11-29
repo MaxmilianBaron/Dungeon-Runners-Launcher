@@ -22,6 +22,6 @@ Linux AppImages include the unmodified AppImage type2-runtime. Its license and d
 
 Android GPU rendering uses VirGLrenderer and libepoxy (MIT), and ANGLE (BSD-3-Clause and Apache-2.0). Pinned sources, patches and license notices are in `runtime/android-controls/gpu`; the notices are included in the APK.
 
-Source Serif 4 is distributed under the SIL Open Font License 1.1. Windows embeds the original Adobe 4.005R static TrueType Regular and Bold faces. The license is included in the download.
+The desktop launcher embeds Source Serif 4 under the SIL Open Font License 1.1. The font license is included in those downloads.
 
 The optional Windows compatibility renderer downloads the original [dgVoodoo2 2.87.6 package](https://github.com/dege-diosg/dgVoodoo2/releases/tag/2.87.6) by Dege and installs its unmodified 32-bit Direct3D 9 library for Dungeon Runners. dgVoodoo2 remains under its author's [redistribution terms](https://dege.freeweb.hu/dgVoodoo2/ReadmeGeneral/#redistribution-rights); it is not licensed under MIT. The original package is retained in the game installation cache.

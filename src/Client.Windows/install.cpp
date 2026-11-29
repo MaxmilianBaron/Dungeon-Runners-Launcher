@@ -34,6 +34,22 @@ Json manifest(const Bytes& signed_bytes) {
     }
     require(paths==managed&&total<=4294967296ULL,"Incomplete client manifest."); return data;
 }
+std::string game_update_version(const Path& root, const Json& release) {
+    const Path saved=under(root,".dr-client/manifest.json");
+    if(!exists(saved)||!exists(under(root,"DungeonRunners.exe")))return {};
+    const Json installed=manifest(read(saved,131072));
+    const std::string latest=release.at("version");
+    const auto current=version(installed.at("version"));
+    const auto next=version(latest);
+    if(next!=current)return next>current?latest:std::string{};
+    auto files=[](const Json& value) {
+        std::map<std::string,Json> entries;
+        for(const auto& package:value.at("packages"))
+            for(const auto& file:package.at("files"))entries.emplace(file.at("path").get<std::string>(),file);
+        return entries;
+    };
+    return installed.at("schema")!=release.at("schema")||files(installed)!=files(release)?latest:std::string{};
+}
 bool compatible(const Bytes& image,const Json& profile) {
     uint64_t min=profile.at("minimumSize"),max=profile.at("maximumSize"); if(image.size()<min||image.size()>max) return false;
     uint64_t end=0; const auto& ranges=profile.at("ranges"); require(profile.at("schema")==1&&max<=33554432&&ranges.is_array()&&ranges.size()>0&&ranges.size()<=512,"Invalid compatibility profile.");
@@ -142,14 +158,14 @@ void install(const Path& root,const Bytes& signed_bytes,const Progress& progress
         runtime_folders(root);journal["committed"]=true;atomic_write(under(tx,"journal.json"),bytes(journal.dump()));atomic_write(saved,signed_bytes);remove_tree(tx);
     } catch(...) { recover(root);throw; }
 }
-void entry_points(const Path& root) {
+void entry_points(const Path& root, bool desktop_shortcut) {
     Lock lock(root);Path source=self(),target=under(root,"DungeonRunnersLauncher.exe"),marker=under(root,".dr-client/launcher.sha256");
     if(_wcsicmp(source.c_str(),target.c_str())) {
         if(exists(target))require(exists(marker)&&string(read(marker,128))==file_hash(target),"The installed launcher was modified. It was preserved.");
         atomic_write(target,read(source,268435456));
     }
     atomic_write(marker,bytes(file_hash(target)));atomic_write(under(local_data(),"Dungeon Runners Launcher/folder.txt"),bytes(utf8(root)));
-    wchar_t desktop[MAX_PATH]; if(SUCCEEDED(SHGetFolderPathW(nullptr,CSIDL_DESKTOPDIRECTORY,nullptr,SHGFP_TYPE_CURRENT,desktop))) {
+    wchar_t desktop[MAX_PATH]; if(desktop_shortcut&&SUCCEEDED(SHGetFolderPathW(nullptr,CSIDL_DESKTOPDIRECTORY,nullptr,SHGFP_TYPE_CURRENT,desktop))) {
         Path shortcut=under(desktop,"Dungeon Runners Reborn.lnk"); if(!exists(shortcut)) {
             CoInitialize(nullptr); IShellLinkW* link=nullptr; if(SUCCEEDED(CoCreateInstance(CLSID_ShellLink,nullptr,CLSCTX_INPROC_SERVER,IID_IShellLinkW,reinterpret_cast<void**>(&link)))) {
                 link->SetPath(target.c_str());link->SetWorkingDirectory(root.c_str());link->SetDescription(L"Dungeon Runners Reborn");link->SetIconLocation(target.c_str(),0); IPersistFile* persist=nullptr;
