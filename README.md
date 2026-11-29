@@ -19,7 +19,7 @@ On Windows ARM64, **Graphics** offers **Auto**, **Standard** and **dgVoodoo**. A
 
 Launcher links: `Website` · `Armory` · `Leaderboard` · `Discord` · `Desync Report`.
 
-`Windows`: modern UI or native UI for `XP`, `Vista`, `7`, `8`, `8.1`; both support addons.
+`Windows`: [AardvarkLauncher](src/Client.Windows), a native installer and launcher with Addons support. It uses [AardvarkManifest](src/AardvarkManifest) for JSON.
 
 `macOS`: `Intel` / `Apple Silicon`, `Wine`.
 

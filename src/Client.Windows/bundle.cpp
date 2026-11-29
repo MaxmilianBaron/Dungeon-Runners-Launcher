@@ -1,7 +1,6 @@
 #include "launcher.h"
 
 namespace dr {
-bool modern_platform(DWORD major,DWORD,WORD architecture,DWORD build) { return major>=10 && (architecture==PROCESSOR_ARCHITECTURE_AMD64 || (architecture==12 && (major>10||build>=22000))); }
 static uint64_t process_stamp(HANDLE process) { FILETIME created,ended,kernel,user;require(GetProcessTimes(process,&created,&ended,&kernel,&user)!=0,"Cannot identify launcher process.");return ((static_cast<uint64_t>(created.dwHighDateTime)<<32)|created.dwLowDateTime)+504911232000000000ULL; }
 static Path stage_path(const Json& plan) {
     std::string name=plan.at("directory");require(name.size()==48&&name.find("launcher-update-")==0&&name.substr(16).find_first_not_of("0123456789abcdef")==std::string::npos,"Invalid update directory.");
@@ -75,14 +74,18 @@ int dispatch(const std::vector<Path>& args) {
     if(args.size()==2&&args[0]==L"--apply-launcher-update")return update_worker(args[1]);
     if(args.size()==2&&args[0]==L"--verify-feed") { Json data=manifest(download(feed,131072));write(args[1],bytes(Json({{"version",data.at("version")},{"signatureVerified",true},{"tlsMinimum","1.2"},{"packages",data.at("packages").size()}}).dump(2)));return 0; }
     if(args.size()==2&&args[0]==L"--licenses") {write(args[1],resource(103));return 0;}
-    OSVERSIONINFOW os{};os.dwOSVersionInfoSize=sizeof os;require(GetVersionExW(&os)!=0,"Cannot detect Windows version.");SYSTEM_INFO system{};GetNativeSystemInfo(&system);
-    bool legacy=std::find(args.begin(),args.end(),L"--legacy")!=args.end(),smoke=std::find(args.begin(),args.end(),L"--smoke-test")!=args.end();
-    if(args.size()==2&&args[0]==L"--detect") {write(args[1],bytes(Json({{"windowsMajor",os.dwMajorVersion},{"windowsMinor",os.dwMinorVersion},{"windowsBuild",os.dwBuildNumber},{"architecture",system.wProcessorArchitecture},{"mode",modern_platform(os.dwMajorVersion,os.dwMinorVersion,system.wProcessorArchitecture,os.dwBuildNumber)?"modern":"legacy"}}).dump(2)));return 0;}
-    if(legacy||!modern_platform(os.dwMajorVersion,os.dwMinorVersion,system.wProcessorArchitecture,os.dwBuildNumber))return legacy_ui(smoke);
-    Bytes modern=resource(100);std::string digest=hash(modern);Path cache=under(local_data(),"Dungeon Runners Launcher/runtime/"+digest);folders(cache);Path executable=under(cache,"DungeonRunnersLauncher.exe");
-    if(!exists(executable)||file_hash(executable)!=digest)atomic_write(executable,modern);
-    std::vector<Path> forwarded{L"--windows-bundle",self(),std::to_wstring(GetCurrentProcessId())};forwarded.insert(forwarded.end(),args.begin(),args.end());
-    return static_cast<int>(start(executable,forwarded,directory(self()),true));
+    if (args.size() == 2 && args[0] == L"--detect") {
+        OSVERSIONINFOW os{};
+        os.dwOSVersionInfoSize = sizeof os;
+        require(GetVersionExW(&os) != 0, "Cannot detect Windows version.");
+        SYSTEM_INFO system{};
+        GetNativeSystemInfo(&system);
+        Json details = {{"windowsMajor",os.dwMajorVersion},{"windowsMinor",os.dwMinorVersion},
+            {"windowsBuild",os.dwBuildNumber},{"architecture",system.wProcessorArchitecture},{"mode","native"}};
+        write(args[1], bytes(details.dump(2)));
+        return 0;
+    }
+    return legacy_ui(std::find(args.begin(), args.end(), L"--smoke-test") != args.end());
 }
 }
 

@@ -126,13 +126,8 @@ std::string file_hash(const Path& path) {
 }
 Bytes resource(int id) { auto r=FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA); require(r != nullptr, "Installer component is missing."); auto h=LoadResource(nullptr,r); auto p=static_cast<unsigned char*>(LockResource(h)); require(p != nullptr, "Cannot read installer component."); return Bytes(p,p+SizeofResource(nullptr,r)); }
 Json parse(const Bytes& data) {
-    std::map<int,std::set<std::string>> keys;
-    return Json::parse(data.begin(),data.end(),[&](int depth,Json::parse_event_t event,Json& value) {
-        require(depth<=32,"JSON nesting is too deep.");
-        if(event==Json::parse_event_t::object_start)keys[depth+1].clear();
-        if(event==Json::parse_event_t::key)require(keys[depth].insert(value.get<std::string>()).second,"Duplicate JSON field.");
-        return true;
-    });
+    if (data.empty()) return Json::parse({}, 32);
+    return Json::parse(std::string_view(reinterpret_cast<const char*>(data.data()), data.size()), 32);
 }
 Path local_data() { wchar_t path[MAX_PATH]; require(SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA | CSIDL_FLAG_CREATE, nullptr, SHGFP_TYPE_CURRENT, path)), "Cannot locate application data."); return path; }
 Path quote(const Path& value) {

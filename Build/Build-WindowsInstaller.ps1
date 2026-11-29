@@ -1,10 +1,10 @@
 param(
-    [Parameter(Mandatory)][string]$ModernExecutable,
-    [Parameter(Mandatory)][string]$OutputPath
+    [Parameter(Mandatory)][string]$OutputPath,
+    [string]$WorkDirectory = (Join-Path $PSScriptRoot '../Temp/windows-native')
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$stage = Join-Path $projectRoot 'Temp/windows-legacy'
+$stage = [IO.Path]::GetFullPath($WorkDirectory)
 $downloads = Join-Path $stage 'downloads'
 [IO.Directory]::CreateDirectory($downloads) | Out-Null
 function Get-Pinned([string]$Url, [string]$Name, [string]$Hash) {
@@ -19,7 +19,6 @@ function Get-Pinned([string]$Url, [string]$Name, [string]$Hash) {
 }
 $mbed = Get-Pinned 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2' 'mbedtls.tar.bz2' 'a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6'
 $miniz = Get-Pinned 'https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip' 'miniz.zip' 'f0446d863f9c19926ad9483c523fdc42e42b8d4a6a431d27e09d49c79a140d9a'
-$null = Get-Pinned 'https://github.com/nlohmann/json/releases/download/v3.12.0/json.hpp' 'json.hpp' 'aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63'
 $roots = Join-Path $projectRoot 'src/Client.Windows/cacert.pem'
 if ((Get-FileHash -LiteralPath $roots).Hash -ne 'a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505') { throw 'Bundled certificate verification failed.' }
 if (-not (Test-Path -LiteralPath (Join-Path $stage 'mbedtls-3.6.7'))) {
@@ -46,18 +45,20 @@ $env:INCLUDE = @((Join-Path $compilerRoot 'include'), (Join-Path $sdkRoot "Inclu
 $env:LIB = @((Join-Path $compilerRoot 'lib/x86'), (Join-Path $sdkRoot "Lib/$crt/ucrt/x86"), (Join-Path $sdkRoot "Lib/$sdk/um/x86")) -join ';'
 $env:VSLANG = '1033'
 $resourceCompiler = (Join-Path $sdkRoot "bin/$sdk/x64/rc.exe").Replace('\','/')
-$modern = [IO.Path]::GetFullPath($ModernExecutable)
 $notices = Join-Path $stage 'notices.txt'
-Write-Output 'Exporting bundled notices.'
-$noticeStart = [Diagnostics.ProcessStartInfo]::new($modern)
-$noticeStart.UseShellExecute = $false
-$noticeStart.CreateNoWindow = $true
-$noticeStart.ArgumentList.Add('--licenses'); $noticeStart.ArgumentList.Add($notices)
-$noticeProcess = [Diagnostics.Process]::Start($noticeStart)
-try { if (-not $noticeProcess.WaitForExit(30000) -or $noticeProcess.ExitCode -ne 0) { throw 'Could not export bundled notices.' } } finally { $noticeProcess.Dispose() }
-foreach ($file in @('mbedtls-3.6.7/LICENSE','miniz/LICENSE')) { [IO.File]::AppendAllText($notices, "`r`n" + [IO.File]::ReadAllText((Join-Path $stage $file))) }
-[IO.File]::AppendAllText($notices, "`r`nJSON for Modern C++ 3.12.0, Copyright (c) 2013-2025 Niels Lohmann. MIT License (text above).`r`nMozilla CA certificate bundle 2026-09-25. Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/`r`n")
-foreach ($file in @('JSON-LICENSE.txt','MPL-2.0.txt')) { [IO.File]::AppendAllText($notices, "`r`n" + [IO.File]::ReadAllText((Join-Path $projectRoot "licenses/windows/$file"))) }
+$noticeText = @(
+    'AardvarkLauncher and AardvarkManifest (MIT)'
+    (Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'LICENSE'))
+    (Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'NOTICE.txt'))
+    'Mbed TLS 3.6.7 (Apache-2.0)'
+    (Get-Content -Raw -LiteralPath (Join-Path $stage 'mbedtls-3.6.7/LICENSE'))
+    'miniz 3.1.2 (MIT)'
+    (Get-Content -Raw -LiteralPath (Join-Path $stage 'miniz/LICENSE'))
+    'Mozilla CA certificate bundle (MPL-2.0)'
+    (Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'licenses/windows/MPL-2.0.txt'))
+    (Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'src/Client.Launcher/Assets/Fonts/LICENSE.txt'))
+)
+[IO.File]::WriteAllLines($notices, $noticeText)
 $source = Join-Path $projectRoot 'src/Client.Windows'
 
 $identity = Join-Path $stage 'identity.txt'
@@ -67,7 +68,6 @@ $resources = @(
     '#include <windows.h>'
     (Resource-Line 1 'ICON' (Join-Path $projectRoot 'src/Client.Launcher/Assets/DungeonRunners.ico'))
     (Resource-Line 1 '24' (Join-Path $source 'app.manifest'))
-    (Resource-Line 100 'RCDATA' $modern)
     (Resource-Line 101 'RCDATA' $roots)
     (Resource-Line 102 'RCDATA' (Join-Path $projectRoot 'src/Client.Core/client-compatibility.json'))
     (Resource-Line 103 'RCDATA' $notices)
@@ -76,7 +76,8 @@ $resources = @(
     (Resource-Line 201 'RCDATA' (Join-Path $projectRoot 'src/Client.Launcher/Assets/AdBackground.png'))
     (Resource-Line 202 'RCDATA' (Join-Path $projectRoot 'src/Client.Launcher/Assets/Load_01.png'))
     (Resource-Line 203 'RCDATA' (Join-Path $projectRoot 'src/Client.Launcher/Assets/AdFrame_DRLogo.png'))
-    (Resource-Line 204 'RCDATA' (Join-Path $projectRoot 'src/Client.Launcher/Assets/Fonts/SourceSerif4-Regular.otf'))
+    (Resource-Line 204 'RCDATA' (Join-Path $source 'Fonts/SourceSerif4-Regular.ttf'))
+    (Resource-Line 205 'RCDATA' (Join-Path $source 'Fonts/SourceSerif4-Bold.ttf'))
 )
 $resourceFile = Join-Path $stage 'installer.rc'
 [IO.File]::WriteAllLines($resourceFile, $resources)

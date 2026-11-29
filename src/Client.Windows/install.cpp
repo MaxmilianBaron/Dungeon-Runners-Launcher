@@ -220,6 +220,6 @@ void play(const Path& root,const Progress& progress) {
       }
       runtime_folders(root);Path config=under(root,"config/DungeonRunners.cfg");Bytes original=exists(config)?read(config,65536):Bytes{},connected=connection_config(original);if(original!=connected){game_closed();atomic_write(config,connected);}if(!exists(saved))atomic_write(saved,signed_bytes);
     }
-    requirements(root,progress);windows_media(progress);check_cancelled();launch_game(root);
+    requirements(root,progress);windows_media(progress);ensure_arm_emulation(root,progress);check_cancelled();launch_game(root);
 }
 }

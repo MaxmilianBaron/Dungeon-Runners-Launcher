@@ -7,10 +7,17 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 [IO.Directory]::CreateDirectory($outputRoot) | Out-Null
+if ($Platform -eq 'Windows') {
+    if (-not $IsWindows) { throw 'Build the native installer on Windows.' }
+    $destination = Join-Path $outputRoot 'DungeonRunnersLauncher.exe'
+    & (Join-Path $PSScriptRoot 'Build-WindowsInstaller.ps1') -OutputPath $destination
+    Get-FileHash -LiteralPath $destination -Algorithm SHA256
+    return
+}
 $stage = Join-Path $outputRoot ('.package-' + [Guid]::NewGuid().ToString('N'))
 $distribution = Join-Path $stage 'distribution'
 [IO.Directory]::CreateDirectory($distribution) | Out-Null
-$runtimes = switch ($Platform) { Windows { @('win-x64') } Mac { @('osx-x64', 'osx-arm64') } Linux { @('linux-x64', 'linux-arm64') } }
+$runtimes = switch ($Platform) { Mac { @('osx-x64', 'osx-arm64') } Linux { @('linux-x64', 'linux-arm64') } }
 $bundle = Join-Path $distribution 'Dungeon Runners Launcher.app'
 $resourceRoot = Join-Path $bundle 'Contents/Resources'
 $outputs = @()
@@ -76,18 +83,14 @@ try {
         Copy-PackageNotices $runtime $notices
         dotnet publish (Join-Path $projectRoot 'src/Client.Launcher') -c Release -r $runtime --no-restore --self-contained true -p:DebugType=None -p:DebugSymbols=false "-p:LauncherNoticeDirectory=$notices" -o $publish
         if ($LASTEXITCODE -ne 0) { throw "Launcher publish failed: $runtime" }
-        $executable = if ($Platform -eq 'Windows') { 'DungeonRunnersLauncher.exe' } else { 'DungeonRunnersLauncher' }
+        $executable = 'DungeonRunnersLauncher'
         $publishedFiles = @(Get-ChildItem -LiteralPath $publish -File)
         if (-not ($publishedFiles.Name -contains $executable)) { throw "Launcher executable missing: $runtime" }
         foreach ($file in $publishedFiles) {
             if ($file.Name -ne $executable -and $file.Extension -ne '.pdb') { throw "Unexpected unbundled output: $($file.Name)" }
         }
         $binary = Join-Path $publish $executable
-        if ($Platform -eq 'Windows') {
-            $destination = Join-Path $outputRoot $executable
-            & (Join-Path $PSScriptRoot 'Build-WindowsInstaller.ps1') -ModernExecutable $binary -OutputPath $destination
-            $outputs += $destination
-        } elseif ($Platform -eq 'Mac') {
+        if ($Platform -eq 'Mac') {
             $destination = Join-Path $resourceRoot "bin/$runtime"
             [IO.Directory]::CreateDirectory($destination) | Out-Null
             Copy-Item -LiteralPath $binary -Destination $destination

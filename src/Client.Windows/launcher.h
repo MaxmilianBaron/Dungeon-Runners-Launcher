@@ -17,7 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include "json.hpp"
+#include "aardvark_manifest/json.h"
 #include "mbedtls/sha256.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/base64.h"
@@ -29,7 +29,7 @@
 #include "miniz.h"
 
 namespace dr {
-using Json = nlohmann::json;
+using Json = aardvark::manifest::Value;
 using Bytes = std::vector<unsigned char>;
 using Path = std::wstring;
 using Progress = std::function<void(const std::string&, uint64_t, uint64_t)>;
@@ -92,12 +92,13 @@ void set_graphics(const Path& root,GraphicsMode mode,const Progress& progress);
 void ensure_graphics(const Path& root,const Progress& progress);
 const Json& addon_catalog();
 bool addon_installed(const Path& root, const std::string& id);
-void install_addons(const Path& root, const Progress& progress, const std::string& id = "");
+void install_addons(const Path& root, const Progress& progress, const std::string& id = "", bool all = false);
 void remove_addon(const Path& root, const Progress& progress, const std::string& id);
 void remove_addons(const Path& root, const Progress& progress);
 Bytes addon_skin(const Path& root, const Bytes& metadata);
 void verify_addon_package(const Path& root, const Path& result);
 void install(const Path& root, const Bytes& signed_bytes, const Progress& progress);
+void ensure_arm_emulation(const Path& root, const Progress& progress);
 void play(const Path& root, const Progress& progress);
 struct GameMonitor { Path id; RECT bounds, work; bool primary; };
 std::vector<GameMonitor> game_monitors();
@@ -110,6 +111,5 @@ void entry_points(const Path& root);
 int update_worker(const Path& plan);
 bool update_launcher(const Path& root, const Progress& progress);
 int legacy_ui(bool smoke, const Path& previews = L"");
-bool modern_platform(DWORD major, DWORD minor, WORD architecture, DWORD build = 0);
 int dispatch(const std::vector<Path>& args);
 }

@@ -41,11 +41,14 @@ std::set<std::string> selection(const Path& root) {
 }
 Bytes selection_bytes(const std::set<std::string>& ids) {
     std::set<std::string> paths;for(const auto& id:ids)for(const auto& path:definition_paths(definition(id)))paths.insert(path);
-    return bytes(Json({{"schema",1},{"addons",ids},{"definitions",paths}}).dump());
+    return bytes(Json({{"schema",1},{"addons",Json::Array(ids.begin(),ids.end())},
+        {"definitions",Json::Array(paths.begin(),paths.end())}}).dump());
 }
-Files select_files(const Path& root,Files files,const std::string& id) {
-    if(id.empty()&&!exists(under(root,selection_path)))return files;
-    auto ids=selection(root);if(!id.empty()){definition(id);if(!exists(under(root,"Addons/Runtime/Addons.dll")))ids.clear();ids.insert(id);}
+Files select_files(const Path& root,Files files,const std::string& id,bool all) {
+    if(!all&&id.empty()&&!exists(under(root,selection_path)))return files;
+    auto ids=selection(root);
+    if(all)for(const auto& item:addon_catalog())ids.insert(item.at("id").get<std::string>());
+    else if(!id.empty()){definition(id);if(!exists(under(root,"Addons/Runtime/Addons.dll")))ids.clear();ids.insert(id);}
     for(auto it=files.begin();it!=files.end();) {
         bool selected=!ends(it->first,"/addon.ini");
         for(const auto& selected_id:ids)for(const auto& path:definition_paths(definition(selected_id)))if(path==it->first)selected=true;
@@ -189,9 +192,9 @@ bool addon_installed(const Path& root,const std::string& id) {
     return false;
 }
 void recover_addons(const Path& root) {recover_one(root,false);recover_one(root,true);}
-void install_addons(const Path& root,const Progress& progress,const std::string& id) {
+void install_addons(const Path& root,const Progress& progress,const std::string& id,bool all) {
     if(!id.empty())definition(id);
-    game_closed();installation_lock(root,[&]{recover(root);recover_addons(root);recover_graphics(root);Json manifest;auto files=select_files(root,public_files(root,manifest,progress),id);files=prepare(root,manifest,std::move(files));check_cancelled();game_closed();verify_client(root,manifest);apply(root,files,false,game_closed,progress);});
+    game_closed();installation_lock(root,[&]{recover(root);recover_addons(root);recover_graphics(root);Json manifest;auto files=select_files(root,public_files(root,manifest,progress),id,all);files=prepare(root,manifest,std::move(files));check_cancelled();game_closed();verify_client(root,manifest);apply(root,files,false,game_closed,progress);});
 }
 void remove_addon(const Path& root,const Progress& progress,const std::string& id) {
     const auto paths=definition_paths(definition(id));
