@@ -8,7 +8,7 @@
 #include <tuple>
 
 namespace dr {
-static HWND window=nullptr,primary=nullptr,update=nullptr,repair=nullptr,folder=nullptr,browse=nullptr,cancel=nullptr,quit=nullptr,addons=nullptr,addonInstall=nullptr,addonRemove=nullptr,addonClose=nullptr,addonList=nullptr,addonDescription=nullptr,website=nullptr,armory=nullptr,discord=nullptr,leaderboard=nullptr,desync=nullptr,gameMonitor=nullptr,monitorLabel=nullptr,verifyRepository=nullptr,verifyCommunity=nullptr,graphicsBackend=nullptr,graphicsLabel=nullptr,graphicsHint=nullptr;
+static HWND window=nullptr,primary=nullptr,update=nullptr,repair=nullptr,folder=nullptr,browse=nullptr,cancel=nullptr,quit=nullptr,addons=nullptr,addonClose=nullptr,addonList=nullptr,website=nullptr,armory=nullptr,discord=nullptr,leaderboard=nullptr,desync=nullptr,gameMonitor=nullptr,monitorLabel=nullptr,verifyRepository=nullptr,verifyCommunity=nullptr,graphicsBackend=nullptr,graphicsLabel=nullptr,graphicsHint=nullptr;
 static std::vector<GameMonitor> monitors;
 static HFONT font=nullptr;
 static std::unique_ptr<Gdiplus::PrivateFontCollection> fontCollection;
@@ -22,7 +22,17 @@ struct ButtonInk {
 };
 static std::map<std::tuple<Path,bool,bool>,ButtonInk> buttonLabels;
 static HBRUSH fieldBrush=nullptr;
-static bool busy=false,closing=false,installed=false,addonsOpen=false,addonsInstalled=false;
+struct AddonRow {
+    std::string id;
+    Path name,description;
+    HWND action;
+    bool installed=false;
+    int top=0,height=0,descriptionHeight=0;
+};
+static std::vector<AddonRow> addonRows;
+static constexpr int firstAddonAction=100;
+static int addonScroll=0,addonExtent=0,addonWheelDelta=0;
+static bool busy=false,closing=false,installed=false,addonsOpen=false;
 static Path root;
 static std::string activeAddon;
 static GraphicsMode requestedGraphics=GraphicsMode::Auto;
@@ -36,6 +46,7 @@ static bool statusVisible() { return busy||!detail.empty(); }
 static int guideExtra() { return mediaHelpUrl?90:detail==wide(ApplicationControlHelp)?76:0; }
 static int settings_space() { return statusVisible()?275+guideExtra():186; }
 static void layout(HWND hwnd);
+static void layout_addon_rows();
 static void monitor_choices(){
     monitors=game_monitors();std::string saved=selected_monitor();int selected=0;SendMessageW(gameMonitor,CB_RESETCONTENT,0,0);SendMessageW(gameMonitor,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Use game settings"));
     for(size_t i=0;i<monitors.size();i++){
@@ -121,23 +132,26 @@ static void refresh() {
     ShowWindow(graphicsBackend,!addonsOpen&&graphics_supported()?SW_SHOW:SW_HIDE);ShowWindow(graphicsLabel,!addonsOpen&&graphics_supported()?SW_SHOW:SW_HIDE);ShowWindow(graphicsHint,!addonsOpen&&graphics_supported()?SW_SHOW:SW_HIDE);
     const bool policy=detail==wide(ApplicationControlHelp);
     ShowWindow(verifyRepository,policy?SW_SHOW:SW_HIDE);ShowWindow(verifyCommunity,policy?SW_SHOW:SW_HIDE);ShowWindow(mediaHelp,mediaHelpUrl?SW_SHOW:SW_HIDE);
-    int choice=static_cast<int>(SendMessageW(addonList,CB_GETCURSEL,0,0));if(choice<0||static_cast<size_t>(choice)>=addon_catalog().size())choice=0;
-    SendMessageW(addonList,CB_RESETCONTENT,0,0);
-    for(const auto& item:addon_catalog()){std::string label=item.at("name");if(addon_installed(root,item.at("id")))label+=" (installed)";auto value=wide(label);SendMessageW(addonList,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(value.c_str()));}
-    SendMessageW(addonList,CB_SETCURSEL,choice,0);const auto& selected=addon_catalog().at(choice);activeAddon=selected.at("id").get<std::string>();
-    auto description=wide(selected.at("description").get<std::string>()+"\r\n\r\nSettings and history are kept. In game: ESC > Addons.");SetWindowTextW(addonDescription,description.c_str());
-    addonsInstalled=addon_installed(root,activeAddon);SetWindowTextW(addonInstall,L"Install");SetWindowTextW(addonRemove,L"Uninstall");
-    for(HWND item:{primary,update,repair,folder,browse,addons,addonInstall,addonRemove,gameMonitor})EnableWindow(item,!busy);EnableWindow(repair,!busy&&installed);EnableWindow(addonInstall,!busy&&installed);EnableWindow(addonRemove,!busy&&addonsInstalled);ShowWindow(cancel,busy?SW_SHOW:SW_HIDE);
-    ShowWindow(addonInstall,addonsOpen?SW_SHOW:SW_HIDE);ShowWindow(addonRemove,addonsOpen&&addonsInstalled?SW_SHOW:SW_HIDE);ShowWindow(addonClose,addonsOpen?SW_SHOW:SW_HIDE);
+    for(auto& row:addonRows) {
+        row.installed=addon_installed(root,row.id);
+        SetWindowTextW(row.action,row.installed?L"Uninstall":L"Install");
+        EnableWindow(row.action,!busy&&(installed||row.installed));
+    }
+    for(HWND item:{primary,update,repair,folder,browse,addons,gameMonitor})EnableWindow(item,!busy);
+    EnableWindow(repair,!busy&&installed);
+    ShowWindow(cancel,busy?SW_SHOW:SW_HIDE);
+    ShowWindow(addonClose,addonsOpen?SW_SHOW:SW_HIDE);
     const bool installedRuntime=exists(under(root,"Addons/Runtime/Addons.dll"));
     ShowWindow(addonInstallAll,addonsOpen?SW_SHOW:SW_HIDE);ShowWindow(addonRemoveAll,addonsOpen&&installedRuntime?SW_SHOW:SW_HIDE);
     EnableWindow(addonInstallAll,!busy&&installed);EnableWindow(addonRemoveAll,!busy&&installedRuntime);
-    ShowWindow(gameMonitor,addonsOpen?SW_HIDE:SW_SHOW);ShowWindow(monitorLabel,addonsOpen?SW_HIDE:SW_SHOW);ShowWindow(folder,addonsOpen?SW_HIDE:SW_SHOW);ShowWindow(browse,addonsOpen?SW_HIDE:SW_SHOW);ShowWindow(addonList,addonsOpen?SW_SHOW:SW_HIDE);ShowWindow(addonDescription,addonsOpen?SW_SHOW:SW_HIDE);EnableWindow(addonList,!busy);EnableWindow(addonInstall,!busy&&installed&&!addonsInstalled);layout(window);
+    for(HWND item:{gameMonitor,monitorLabel,folder,browse})ShowWindow(item,addonsOpen?SW_HIDE:SW_SHOW);
+    ShowWindow(addonList,addonsOpen?SW_SHOW:SW_HIDE);
     ShowWindow(createShortcut,addonsOpen?SW_HIDE:SW_SHOW);
     ShowWindow(monitorHint,addonsOpen?SW_HIDE:SW_SHOW);
     const bool explicitMonitor=SendMessageW(gameMonitor,CB_GETCURSEL,0,0)>0;
     SetWindowTextW(monitorHint,explicitMonitor?L"Windowed mode. Fits the game to this monitor.":L"Uses the game's saved display settings.");
     EnableWindow(createShortcut,!busy);
+    layout(window);
 }
 static DWORD WINAPI work(void* parameter) {
     int action=static_cast<int>(reinterpret_cast<intptr_t>(parameter));Done result{};
@@ -180,6 +194,23 @@ static void run(int action) {
     busy=true;mediaHelpUrl=nullptr;InterlockedExchange(&cancelled,0);completed=total=0;status=action==6?L"Changing graphics":action>=4?L"Checking addons":action==1&&installed?L"Preparing game":L"Checking for updates";detail=L"Connecting to the release service...";refresh();InvalidateRect(window,nullptr,FALSE);
     HANDLE thread=CreateThread(nullptr,0,work,reinterpret_cast<void*>(static_cast<intptr_t>(action)),0,nullptr);if(thread)CloseHandle(thread);else{busy=false;status=L"Could not finish";detail=L"Cannot start the operation.";refresh();}
 }
+static void toggle_addons() {
+    if(!addonsOpen) {
+        wchar_t selected[MAX_PATH];
+        GetWindowTextW(folder,selected,MAX_PATH);
+        try {root=game_root(selected);}
+        catch(const std::exception& error) {
+            status=L"Could not open Addons";
+            detail=wide(error.what());
+            layout(window);
+            return;
+        }
+        addonScroll=0;
+        addonWheelDelta=0;
+    }
+    addonsOpen=!addonsOpen;
+    refresh();
+}
 static void layout(HWND hwnd) {
     RECT r;GetClientRect(hwnd,&r);int width=logical(r.right),height=logical(r.bottom);
     const int left=std::max(18,width/8),content=width-left*2,extra=guideExtra();
@@ -210,15 +241,11 @@ static void layout(HWND hwnd) {
     move(verifyCommunity,left+178,height-91,164,26);
     move(mediaHelp,left+12,height-91,132,26);
     const int addonBottom=height-(statusVisible()?151+extra:61);
-    move(addonClose,left+content-92,artworkTop+9,70,28);
-    move(addonList,left+22,artworkTop+45,content-44,230);
-    move(addonDescription,left+22,artworkTop+82,content-44,std::max(32,addonBottom-artworkTop-133));
-    const int addonButtonWidth=std::min(116,(content-74)/4);
-    int buttonLeft=left+22;
-    for(HWND button:{addonInstall,addonRemove,addonInstallAll,addonRemoveAll}){
-        move(button,buttonLeft,addonBottom-39,addonButtonWidth,28);
-        buttonLeft+=addonButtonWidth+10;
-    }
+    move(addonClose,left+content-112,artworkTop+9,90,30);
+    move(addonList,left+22,artworkTop+69,content-44,std::max(0,addonBottom-artworkTop-117));
+    move(addonInstallAll,left+22,addonBottom-38,96,28);
+    move(addonRemoveAll,left+128,addonBottom-38,110,28);
+    if(addonsOpen)layout_addon_rows();
     const int linksTop=21;
     move(website,left,linksTop,68,28);
     move(armory,left+74,linksTop,68,28);
@@ -377,6 +404,163 @@ static void paint_button(const DRAWITEMSTRUCT& item) {
         DeleteObject(ring);
     }
 }
+static void paint_addon_scrollbar(HWND hwnd,HDC dc) {
+    SCROLLBARINFO bar{sizeof bar};
+    RECT windowBounds{};
+    if(!GetScrollBarInfo(hwnd,OBJID_VSCROLL,&bar)||!GetWindowRect(hwnd,&windowBounds))return;
+    const auto& rect=bar.rcScrollBar;
+    const int x=rect.left-windowBounds.left,y=rect.top-windowBounds.top;
+    const int width=rect.right-rect.left,height=rect.bottom-rect.top;
+    if(width<=0||height<=0)return;
+    Gdiplus::Graphics graphics(dc);
+    const Gdiplus::SolidBrush track(Gdiplus::Color(0xff29221a));
+    graphics.FillRectangle(&track,x,y,width,height);
+    const Gdiplus::SolidBrush thumb(Gdiplus::Color(0xff806b4e));
+    const int inset=pixels(3);
+    graphics.FillRectangle(&thumb,x+inset,y+bar.xyThumbTop,width-2*inset,
+        bar.xyThumbBottom-bar.xyThumbTop);
+}
+static void redraw_addon_scrollbar(HWND hwnd) {
+    const HDC dc=GetWindowDC(hwnd);
+    if(dc) {
+        paint_addon_scrollbar(hwnd,dc);
+        ReleaseDC(hwnd,dc);
+    }
+}
+static void scroll_addon_rows(int position) {
+    RECT visible{};
+    GetClientRect(addonList,&visible);
+    addonScroll=std::clamp(position,0,std::max(0,addonExtent-static_cast<int>(visible.bottom)));
+    SCROLLINFO scrollbar{sizeof scrollbar,SIF_RANGE|SIF_PAGE|SIF_POS|SIF_DISABLENOSCROLL};
+    scrollbar.nMax=std::max(0,addonExtent-1);
+    scrollbar.nPage=static_cast<UINT>(std::max<LONG>(0,visible.bottom));
+    scrollbar.nPos=addonScroll;
+    SetScrollInfo(addonList,SB_VERT,&scrollbar,TRUE);
+    const int buttonWidth=pixels(90),buttonHeight=pixels(30);
+    const int buttonX=visible.right-buttonWidth-pixels(12);
+    for(const auto& row:addonRows)
+        MoveWindow(row.action,buttonX,row.top-addonScroll+(row.height-buttonHeight)/2,
+            buttonWidth,buttonHeight,TRUE);
+    InvalidateRect(addonList,nullptr,FALSE);
+    if(IsWindowVisible(addonList))redraw_addon_scrollbar(addonList);
+}
+static void layout_addon_rows() {
+    RECT visible{};
+    GetClientRect(addonList,&visible);
+    const int textWidth=std::max(1,static_cast<int>(visible.right)-pixels(116));
+    HDC dc=GetDC(addonList);
+    int top=0;
+    {
+        Gdiplus::Graphics graphics(dc);
+        const Gdiplus::RectF bounds(0,0,static_cast<float>(textWidth),4096.f);
+        for(auto& row:addonRows) {
+            Gdiplus::RectF measured{};
+            graphics.MeasureString(row.description.c_str(),static_cast<INT>(row.description.size()),
+                compactFont.get(),bounds,&measured);
+            row.top=top;
+            row.descriptionHeight=std::max(pixels(18),static_cast<int>(std::ceil(measured.Height)));
+            row.height=pixels(52)+row.descriptionHeight;
+            top+=row.height;
+        }
+    }
+    ReleaseDC(addonList,dc);
+    addonExtent=top;
+    scroll_addon_rows(addonScroll);
+}
+static void paint_addon_rows(HDC dc) {
+    RECT visible{};
+    GetClientRect(addonList,&visible);
+    FillRect(dc,&visible,fieldBrush);
+    const int textRight=visible.right-pixels(116);
+    const int right=visible.right-pixels(12);
+    for(const auto& row:addonRows) {
+        const int y=row.top-addonScroll;
+        if(y>=visible.bottom)break;
+        if(y+row.height<=0)continue;
+        const int descriptionTop=y+pixels(28),stateTop=descriptionTop+row.descriptionHeight+pixels(3);
+        text(dc,row.name,RECT{0,y+pixels(8),textRight,descriptionTop},RGB(233,195,105),
+            DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS,buttonFont.get());
+        text(dc,row.description,RECT{0,descriptionTop,textRight,stateTop},RGB(239,230,207),
+            DT_LEFT|DT_WORDBREAK,compactFont.get());
+        text(dc,row.installed?L"Installed":L"Not installed",
+            RECT{0,stateTop,textRight,y+row.height},RGB(193,180,157),DT_LEFT|DT_SINGLELINE,compactFont.get());
+        Gdiplus::Graphics graphics(dc);
+        const Gdiplus::SolidBrush line(Gdiplus::Color(0xff57422d));
+        graphics.FillRectangle(&line,0,y+row.height-1,right,1);
+    }
+}
+static LRESULT CALLBACK addon_list_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
+    switch(message) {
+        case WM_ERASEBKGND:return 1;
+        case WM_NCPAINT:case WM_NCMOUSEMOVE:case WM_NCLBUTTONDOWN:{
+            const auto result=DefWindowProcW(hwnd,message,wp,lp);
+            redraw_addon_scrollbar(hwnd);
+            return result;
+        }
+        case WM_PRINT:{
+            const auto result=DefWindowProcW(hwnd,message,wp,lp);
+            if(lp&PRF_NONCLIENT)paint_addon_scrollbar(hwnd,reinterpret_cast<HDC>(wp));
+            return result;
+        }
+        case WM_PAINT:{
+            PAINTSTRUCT paint{};
+            const HDC dc=BeginPaint(hwnd,&paint);
+            paint_addon_rows(dc);
+            EndPaint(hwnd,&paint);
+            return 0;
+        }
+        case WM_PRINTCLIENT:paint_addon_rows(reinterpret_cast<HDC>(wp));return 0;
+        case WM_DRAWITEM:paint_button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));return TRUE;
+        case WM_VSCROLL:{
+            SCROLLINFO info{sizeof info,SIF_PAGE|SIF_TRACKPOS};
+            GetScrollInfo(hwnd,SB_VERT,&info);
+            int position=addonScroll;
+            switch(LOWORD(wp)) {
+                case SB_LINEUP:position-=pixels(22);break;
+                case SB_LINEDOWN:position+=pixels(22);break;
+                case SB_PAGEUP:position-=static_cast<int>(info.nPage);break;
+                case SB_PAGEDOWN:position+=static_cast<int>(info.nPage);break;
+                case SB_THUMBPOSITION:case SB_THUMBTRACK:position=info.nTrackPos;break;
+                case SB_TOP:position=0;break;
+                case SB_BOTTOM:position=addonExtent;break;
+                default:return 0;
+            }
+            scroll_addon_rows(position);
+            return 0;
+        }
+        case WM_MOUSEWHEEL:{
+            addonWheelDelta+=GET_WHEEL_DELTA_WPARAM(wp);
+            const int turns=addonWheelDelta/WHEEL_DELTA;
+            addonWheelDelta%=WHEEL_DELTA;
+            if(turns) {
+                UINT lines=3;
+                SystemParametersInfoW(SPI_GETWHEELSCROLLLINES,0,&lines,0);
+                RECT visible{};
+                GetClientRect(hwnd,&visible);
+                const int step=lines==WHEEL_PAGESCROLL?visible.bottom:pixels(18*static_cast<int>(lines));
+                scroll_addon_rows(addonScroll-turns*step);
+            }
+            return 0;
+        }
+        case WM_COMMAND:{
+            const int index=LOWORD(wp)-firstAddonAction;
+            if(index<0||static_cast<size_t>(index)>=addonRows.size())return 0;
+            const auto& row=addonRows[index];
+            if(HIWORD(wp)==BN_SETFOCUS) {
+                RECT visible{};
+                GetClientRect(hwnd,&visible);
+                if(row.top<addonScroll)scroll_addon_rows(row.top);
+                else if(row.top+row.height>addonScroll+visible.bottom)
+                    scroll_addon_rows(row.top+row.height-visible.bottom);
+            } else if(HIWORD(wp)==BN_CLICKED&&addonsOpen&&!busy&&IsWindowEnabled(row.action)) {
+                activeAddon=row.id;
+                run(row.installed?5:4);
+            }
+            return 0;
+        }
+    }
+    return DefWindowProcW(hwnd,message,wp,lp);
+}
 static RECT artwork_bounds(int width,int height) {
     const int left=std::max(pixels(18),width/8);
     const int bottom=height-pixels(settings_space()+32);
@@ -403,21 +587,21 @@ static void paint_artwork(Gdiplus::Graphics& graphics,const RECT& rect) {
     using namespace Gdiplus;
     if(!artwork||rect.bottom-rect.top<pixels(112))return;
     const int width=rect.right-rect.left,height=rect.bottom-rect.top;
-    const SolidBrush black(Color(0xff000000));
-    graphics.FillRectangle(&black,rect.left,rect.top,width,height);
-    const float imageWidth=std::min(static_cast<float>(width),height*1024.f/548.f);
-    const float imageHeight=imageWidth*548.f/1024.f;
-    const RectF fitted(rect.left+(width-imageWidth)/2,rect.top+(height-imageHeight)/2,imageWidth,imageHeight);
+    constexpr int sourceWidth=1024,sourceTop=224,sourceHeight=548;
+    const float scale=std::min(static_cast<float>(width)/sourceWidth,static_cast<float>(height)/sourceHeight);
+    const int imageWidth=static_cast<int>(std::lround(sourceWidth*scale));
+    const int imageHeight=static_cast<int>(std::lround(sourceHeight*scale));
+    const Rect fitted(rect.left+(width-imageWidth)/2,rect.top+(height-imageHeight)/2,imageWidth,imageHeight);
     if(previousArtwork) {
-        graphics.DrawImage(previousArtwork.get(),fitted,0.f,224.f,1024.f,548.f,UnitPixel);
+        graphics.DrawImage(previousArtwork.get(),fitted,0,sourceTop,sourceWidth,sourceHeight,UnitPixel);
         ColorMatrix matrix={{{1,0,0,0,0},{0,1,0,0,0},{0,0,1,0,0},
             {0,0,0,std::min(1.f,(GetTickCount()-fadeStart)/static_cast<float>(fadeMillis)),0},{0,0,0,0,1}}};
         ImageAttributes transition;
         transition.SetColorMatrix(&matrix);
-        graphics.DrawImage(artwork.get(),fitted,0.f,224.f,1024.f,548.f,UnitPixel,&transition);
-    } else graphics.DrawImage(artwork.get(),fitted,0.f,224.f,1024.f,548.f,UnitPixel);
+        graphics.DrawImage(artwork.get(),fitted,0,sourceTop,sourceWidth,sourceHeight,UnitPixel,&transition);
+    } else graphics.DrawImage(artwork.get(),fitted,0,sourceTop,sourceWidth,sourceHeight,UnitPixel);
     const Pen border(Color(0xff9e793e),static_cast<REAL>(pixels(2)));
-    graphics.DrawRectangle(&border,rect.left,rect.top,width,height);
+    graphics.DrawRectangle(&border,fitted.X,fitted.Y,fitted.Width,fitted.Height);
 }
 static void paint_window(HDC dc,const RECT& r) {
     using namespace Gdiplus;
@@ -445,8 +629,11 @@ static void paint_window(HDC dc,const RECT& r) {
         const SolidBrush panel(Color(245,17,15,12));
         graphics.FillRectangle(&panel,left+pixels(2),top+pixels(2),width-pixels(4),height-pixels(4));
         graphics.DrawRectangle(&border,left,top,width,height);
-        RECT heading={left+pixels(22),top+pixels(10),left+width-pixels(108),top+pixels(37)};
+        RECT heading={left+pixels(22),top+pixels(10),left+width-pixels(120),top+pixels(37)};
         text(dc,L"Dungeon Runners Addons",heading,RGB(233,195,105),DT_LEFT|DT_SINGLELINE,titleFont.get());
+        RECT hint={left+pixels(22),top+pixels(46),left+width-pixels(22),top+pixels(67)};
+        text(dc,L"Settings and history are kept. In game: ESC \u2192 Addons.",hint,RGB(239,230,207),
+            DT_LEFT|DT_SINGLELINE,compactFont.get());
     }
     if(!statusVisible())return;
     const int extra=guideExtra(),panelTop=r.bottom-pixels(139+extra);
@@ -510,6 +697,9 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
                 return TRUE;
             }
             if(item->CtlType!=ODT_BUTTON)break;paint_button(*item);return TRUE;}
+        case WM_MOUSEWHEEL:
+            if(addonsOpen){SendMessageW(addonList,message,wp,lp);return 0;}
+            break;
         case WM_DISPLAYCHANGE:monitor_choices();refresh();return 0;
         case WM_COMMAND:
             if(folder&&reinterpret_cast<HWND>(lp)==folder&&HIWORD(wp)==EN_CHANGE) {
@@ -528,8 +718,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
             if(LOWORD(wp)==20&&HIWORD(wp)==BN_CLICKED&&mediaHelpUrl){auto url=wide(mediaHelpUrl);ShellExecuteW(hwnd,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL);return 0;}
             if(LOWORD(wp)==15&&HIWORD(wp)==BN_CLICKED){ShellExecuteW(hwnd,L"open",L"https://play.dungeonrunnersreborn.com/report-desync",nullptr,nullptr,SW_SHOWNORMAL);return 0;}
             if(LOWORD(wp)==13&&HIWORD(wp)==BN_CLICKED){ShellExecuteW(hwnd,L"open",L"https://play.dungeonrunnersreborn.com/",nullptr,nullptr,SW_SHOWNORMAL);return 0;}
-            if(LOWORD(wp)==14&&HIWORD(wp)==CBN_SELCHANGE){refresh();InvalidateRect(hwnd,nullptr,FALSE);return 0;}
-            if(HIWORD(wp)==BN_CLICKED){switch(LOWORD(wp)){case 1:run(1);break;case 2:run(2);break;case 3:run(3);break;case 4:{BROWSEINFOW info{};info.hwndOwner=hwnd;info.lpszTitle=L"Choose the Dungeon Runners game folder";info.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;LPITEMIDLIST item=SHBrowseForFolderW(&info);wchar_t selected[MAX_PATH];if(item&&SHGetPathFromIDListW(item,selected)){try{root=game_root(selected);SetWindowTextW(folder,selected);run(0);}catch(const std::exception& error){detail=wide(error.what());InvalidateRect(hwnd,nullptr,FALSE);}}CoTaskMemFree(item);break;}case 5:InterlockedExchange(&cancelled,1);detail=L"Cancelling...";InvalidateRect(hwnd,nullptr,FALSE);break;case 6:addonsOpen=!addonsOpen;refresh();InvalidateRect(hwnd,nullptr,FALSE);break;case 7:run(4);break;case 8:run(5);break;case 9:addonsOpen=false;refresh();InvalidateRect(hwnd,nullptr,FALSE);break;case 10:ShellExecuteW(hwnd,L"open",L"https://www.dungeonrunnersreborn.com/",nullptr,nullptr,SW_SHOWNORMAL);break;case 11:ShellExecuteW(hwnd,L"open",L"https://dr-armory.com/",nullptr,nullptr,SW_SHOWNORMAL);break;case 12:ShellExecuteW(hwnd,L"open",L"https://discord.gg/hpXWhuS9Yj",nullptr,nullptr,SW_SHOWNORMAL);break;}}return 0;
+            if(HIWORD(wp)==BN_CLICKED){switch(LOWORD(wp)){case 1:run(1);break;case 2:run(2);break;case 3:run(3);break;case 4:{BROWSEINFOW info{};info.hwndOwner=hwnd;info.lpszTitle=L"Choose the Dungeon Runners game folder";info.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;LPITEMIDLIST item=SHBrowseForFolderW(&info);wchar_t selected[MAX_PATH];if(item&&SHGetPathFromIDListW(item,selected)){try{root=game_root(selected);SetWindowTextW(folder,selected);run(0);}catch(const std::exception& error){detail=wide(error.what());InvalidateRect(hwnd,nullptr,FALSE);}}CoTaskMemFree(item);break;}case 5:InterlockedExchange(&cancelled,1);detail=L"Cancelling...";InvalidateRect(hwnd,nullptr,FALSE);break;case 6:toggle_addons();break;case 9:addonsOpen=false;refresh();InvalidateRect(hwnd,nullptr,FALSE);break;case 10:ShellExecuteW(hwnd,L"open",L"https://www.dungeonrunnersreborn.com/",nullptr,nullptr,SW_SHOWNORMAL);break;case 11:ShellExecuteW(hwnd,L"open",L"https://dr-armory.com/",nullptr,nullptr,SW_SHOWNORMAL);break;case 12:ShellExecuteW(hwnd,L"open",L"https://discord.gg/hpXWhuS9Yj",nullptr,nullptr,SW_SHOWNORMAL);break;}}return 0;
         case status_message:{
             std::unique_ptr<State> state(reinterpret_cast<State*>(lp));status=wide(state->text);completed=state->done;total=state->size;
             const bool media=state->text=="Installing Media Feature Pack";
@@ -577,7 +766,12 @@ static void preview(const Path& destination) {
         MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&area),2);
         const int saved=SaveDC(memory);
         SetViewportOrgEx(memory,area.left,area.top,nullptr);
-        SendMessageW(child,WM_PRINT,reinterpret_cast<WPARAM>(memory),PRF_CLIENT|PRF_NONCLIENT|PRF_ERASEBKGND);
+        LPARAM flags=PRF_CLIENT|PRF_NONCLIENT|PRF_ERASEBKGND;
+        if(child==addonList) {
+            IntersectClipRect(memory,0,0,area.right-area.left,area.bottom-area.top);
+            flags|=PRF_CHILDREN;
+        }
+        SendMessageW(child,WM_PRINT,reinterpret_cast<WPARAM>(memory),flags);
         RestoreDC(memory,saved);
     }
     if(!addonsOpen){
@@ -624,14 +818,27 @@ int legacy_ui(bool smoke,const Path& previews,const Path& previewRoot) {
     RECT desktop;SystemParametersInfoW(SPI_GETWORKAREA,0,&desktop,0);int width=std::min<int>(pixels(960),desktop.right-desktop.left),height=std::min<int>(pixels(800),desktop.bottom-desktop.top);
     window=CreateWindowExW(0,cls.lpszClassName,L"Dungeon Runners - Reborn",WS_OVERLAPPEDWINDOW,desktop.left+(desktop.right-desktop.left-width)/2,desktop.top+(desktop.bottom-desktop.top-height)/2,width,height,nullptr,nullptr,cls.hInstance,nullptr);require(window!=nullptr,"Cannot open launcher window.");
     auto button=[&](int id,const wchar_t* label){return CreateWindowExW(0,L"BUTTON",label,WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,0,0,100,30,window,reinterpret_cast<HMENU>(static_cast<intptr_t>(id)),cls.hInstance,nullptr);};
-    primary=button(1,L"Install game");update=button(2,L"Update");repair=button(3,L"Repair");browse=button(4,L"Browse");cancel=button(5,L"Cancel");addons=button(6,L"Addons");addonInstall=button(7,L"Install addons");addonRemove=button(8,L"Uninstall addons");addonClose=button(9,L"Close");website=button(10,L"Website");armory=button(11,L"Armory");discord=button(12,L"Discord");folder=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",root.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,0,0,100,25,window,nullptr,cls.hInstance,nullptr);SendMessageW(folder,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
+    primary=button(1,L"Install game");update=button(2,L"Update");repair=button(3,L"Repair");browse=button(4,L"Browse");cancel=button(5,L"Cancel");addons=button(6,L"Addons");addonClose=button(9,L"Close");website=button(10,L"Website");armory=button(11,L"Armory");discord=button(12,L"Discord");folder=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",root.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,0,0,100,25,window,nullptr,cls.hInstance,nullptr);SendMessageW(folder,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
     leaderboard=button(13,L"Leaderboard");
     desync=button(15,L"Desync Report");quit=button(17,L"Quit");verifyRepository=button(18,L"GitHub repository");verifyCommunity=button(19,L"Discord community");
     mediaHelp=button(20,L"Microsoft help");
     addonInstallAll=button(22,L"Install all");addonRemoveAll=button(23,L"Uninstall all");
-    addonList=CreateWindowExW(0,L"COMBOBOX",L"",WS_CHILD|WS_TABSTOP|CBS_DROPDOWNLIST|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|WS_VSCROLL,0,0,100,230,window,reinterpret_cast<HMENU>(14),cls.hInstance,nullptr);
-    addonDescription=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL,0,0,100,80,window,nullptr,cls.hInstance,nullptr);
-    SendMessageW(addonList,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);SendMessageW(addonDescription,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
+    WNDCLASSW addonClass{};
+    addonClass.lpfnWndProc=addon_list_proc;
+    addonClass.hInstance=cls.hInstance;
+    addonClass.hCursor=cls.hCursor;
+    addonClass.lpszClassName=L"DungeonRunnersAddonList";
+    require(RegisterClassW(&addonClass)!=0,"Cannot register the addon list.");
+    addonList=CreateWindowExW(WS_EX_CONTROLPARENT,addonClass.lpszClassName,L"",
+        WS_CHILD|WS_VSCROLL|WS_CLIPCHILDREN,0,0,100,100,window,reinterpret_cast<HMENU>(14),cls.hInstance,nullptr);
+    require(addonList!=nullptr,"Cannot open the addon list.");
+    for(const auto& item:addon_catalog()) {
+        const int id=firstAddonAction+static_cast<int>(addonRows.size());
+        HWND action=CreateWindowExW(0,L"BUTTON",L"Install",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW|BS_NOTIFY,
+            0,0,100,30,addonList,reinterpret_cast<HMENU>(static_cast<intptr_t>(id)),cls.hInstance,nullptr);
+        require(action!=nullptr,"Cannot create the addon action.");
+        addonRows.push_back({item.at("id"),wide(item.at("name")),wide(item.at("description")),action});
+    }
     gameMonitor=CreateWindowExW(0,L"COMBOBOX",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|CBS_DROPDOWNLIST|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|WS_VSCROLL,0,0,100,200,window,reinterpret_cast<HMENU>(16),cls.hInstance,nullptr);
     monitorLabel=CreateWindowExW(0,L"STATIC",L"Game monitor",WS_CHILD|WS_VISIBLE|SS_CENTERIMAGE,0,0,100,25,window,nullptr,cls.hInstance,nullptr);
     monitorHint=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,0,0,100,18,window,nullptr,cls.hInstance,nullptr);
@@ -646,7 +853,7 @@ int legacy_ui(bool smoke,const Path& previews,const Path& previewRoot) {
     graphicsHint=CreateWindowExW(0,L"STATIC",L"",WS_CHILD,0,0,100,18,window,nullptr,cls.hInstance,nullptr);SendMessageW(graphicsHint,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
     SendMessageW(graphicsBackend,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);SendMessageW(graphicsLabel,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
     SendMessageW(graphicsBackend,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Auto (recommended)"));SendMessageW(graphicsBackend,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Standard"));SendMessageW(graphicsBackend,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"dgVoodoo"));
-    for(HWND combo:{addonList,gameMonitor,graphicsBackend}){
+    for(HWND combo:{gameMonitor,graphicsBackend}){
         const auto procedure=GetWindowLongPtrW(combo,GWLP_WNDPROC);
         require(procedure!=0,"Cannot initialize the dropdown.");
         if(!nativeComboProc)nativeComboProc=reinterpret_cast<WNDPROC>(procedure);

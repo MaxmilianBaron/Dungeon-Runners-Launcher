@@ -206,7 +206,7 @@ std::string addon_update_version(const Path& root) {
     for(const auto& entry:entries) {
         const std::string path=entry.at("path"),digest=entry.at("sha256");
         require(allowed(path)&&valid_hash(digest),"Invalid addon file identity.");
-        if(selective&&definition_path(path)&&!enabled.count(path))continue;
+        if(selective&&ends(path,"/addon.ini")&&!enabled.count(path))continue;
         const Path file=under(root,path);
         if(!exists(file))different=true;
         else if(!preserve(path)&&(length(file)>maximum_file||file_hash(file)!=digest))different=true;
