@@ -47,6 +47,22 @@ static const char* mediaHelpUrl=nullptr;
 static bool statusVisible() { return busy||!detail.empty(); }
 static int guideExtra() { return mediaHelpUrl?90:detail==wide(ApplicationControlHelp)?76:0; }
 static int settings_space() { return statusVisible()?275+guideExtra():186; }
+static RECT status_bounds(const RECT& client,int extra) {
+    const int left=std::max(pixels(18),static_cast<int>(client.right/8));
+    const int top=client.bottom-pixels(139+extra);
+    return {left,top,client.right-left,top+pixels(80+extra)};
+}
+static void invalidate_status(HWND hwnd) {
+    RECT client{};
+    GetClientRect(hwnd,&client);
+    RECT dirty=status_bounds(client,guideExtra());
+    const int edge=pixels(1);
+    dirty.left-=edge;
+    dirty.top-=edge;
+    dirty.right+=edge;
+    dirty.bottom+=edge;
+    InvalidateRect(hwnd,&dirty,FALSE);
+}
 static void layout(HWND hwnd);
 static void layout_artwork(const RECT& client);
 static void layout_addon_rows();
@@ -246,7 +262,16 @@ static void refresh() {
 static DWORD WINAPI work(void* parameter) {
     int action=static_cast<int>(reinterpret_cast<intptr_t>(parameter));Done result{};
     DWORD last=0;
-    auto progress=[&](const std::string& phase,uint64_t done,uint64_t size){DWORD now=GetTickCount();if(size&&done<size&&now-last<100)return;last=now;auto state=new State{phase,done,size};if(!PostMessageW(window,status_message,0,reinterpret_cast<LPARAM>(state)))delete state;};
+    State previous{};
+    auto progress=[&](const std::string& phase,uint64_t done,uint64_t size){
+        if(phase==previous.text&&done==previous.done&&size==previous.size)return;
+        const DWORD now=GetTickCount();
+        if(phase==previous.text&&size==previous.size&&size&&done<size&&now-last<100)return;
+        last=now;
+        previous={phase,done,size};
+        auto state=new State(previous);
+        if(!PostMessageW(window,status_message,0,reinterpret_cast<LPARAM>(state)))delete state;
+    };
     try {
         if(action==0){check_updates(result);}
         else if(action==4){install_addons(root,progress,activeAddon);result.checked.addons=std::string{};}
@@ -274,14 +299,20 @@ static DWORD WINAPI work(void* parameter) {
     auto done=new Done(result);if(!PostMessageW(window,done_message,0,reinterpret_cast<LPARAM>(done)))delete done;return 0;
 }
 static void run(int action) {
-    if(busy)return;wchar_t selected[MAX_PATH];GetWindowTextW(folder,selected,MAX_PATH);try{root=game_root(selected);refresh();}catch(const std::exception& error){detail=wide(error.what());InvalidateRect(window,nullptr,FALSE);return;}
+    if(busy)return;
+    wchar_t selected[MAX_PATH];
+    GetWindowTextW(folder,selected,MAX_PATH);
+    try {root=game_root(selected);}
+    catch(const std::exception& error){detail=wide(error.what());layout(window);return;}
+    installed=exists(under(root,"DungeonRunners.exe"));
     if(_wcsicmp(root.c_str(),checkedRoot.c_str())!=0){
         checkedRoot=root;
         updates={};
         paint_update_state();
     }
     desktopShortcut=SendMessageW(createShortcut,BM_GETCHECK,0,0)==BST_CHECKED;
-    busy=true;mediaHelpUrl=nullptr;InterlockedExchange(&cancelled,0);completed=total=0;status=action==6?L"Changing graphics":action>=4?L"Checking addons":action==1&&installed?L"Preparing game":L"Checking for updates";detail=L"Connecting to the release service...";refresh();InvalidateRect(window,nullptr,FALSE);
+    EnableWindow(cancel,TRUE);
+    busy=true;mediaHelpUrl=nullptr;InterlockedExchange(&cancelled,0);completed=total=0;status=action==6?L"Changing graphics":action>=4?L"Checking addons":action==1&&installed?L"Preparing game":L"Checking for updates";detail=L"Connecting to the release service...";refresh();
     HANDLE thread=CreateThread(nullptr,0,work,reinterpret_cast<void*>(static_cast<intptr_t>(action)),0,nullptr);if(thread)CloseHandle(thread);else{busy=false;status=L"Could not finish";detail=L"Cannot start the operation.";refresh();}
 }
 static void toggle_addons() {
@@ -777,11 +808,13 @@ static void paint_window(HDC dc,const RECT& r) {
             DT_LEFT|DT_SINGLELINE,compactFont.get());
     }
     if(!statusVisible())return;
-    const int extra=guideExtra(),panelTop=r.bottom-pixels(139+extra);
+    const int extra=guideExtra();
+    const RECT panel=status_bounds(r,extra);
+    const int panelTop=panel.top,panelHeight=panel.bottom-panel.top;
     const SolidBrush dark(Color(0xf6090806));
-    graphics.FillRectangle(&dark,left,panelTop,width,pixels(80+extra));
+    graphics.FillRectangle(&dark,left,panelTop,width,panelHeight);
     const Pen edge(Color(0xff56422c),static_cast<REAL>(pixels(1)));
-    graphics.DrawRectangle(&edge,left,panelTop,width,pixels(80+extra));
+    graphics.DrawRectangle(&edge,left,panelTop,width,panelHeight);
     const RECT title={left+pixels(12),panelTop+pixels(9),left+width-pixels(busy?94:12),panelTop+pixels(33)};
     text(dc,status,title,RGB(233,195,105),DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS,titleFont.get());
     const RECT explanation={left+pixels(12),panelTop+pixels(35),left+width-pixels(12),r.bottom-pixels(extra?99:68)};
@@ -813,13 +846,23 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         case WM_PAINT:case WM_PRINTCLIENT:{
             PAINTSTRUCT paint{};
             HDC dc=message==WM_PAINT?BeginPaint(hwnd,&paint):reinterpret_cast<HDC>(wp);
-            RECT r;GetClientRect(hwnd,&r);
-            HDC buffer=CreateCompatibleDC(dc);
-            HBITMAP surface=CreateCompatibleBitmap(dc,r.right,r.bottom);
-            HGDIOBJ old=SelectObject(buffer,surface);
-            paint_window(buffer,r);
-            BitBlt(dc,0,0,r.right,r.bottom,buffer,0,0,SRCCOPY);
-            SelectObject(buffer,old);DeleteObject(surface);DeleteDC(buffer);
+            RECT client{};
+            GetClientRect(hwnd,&client);
+            const RECT dirty=message==WM_PAINT?paint.rcPaint:client;
+            const int width=dirty.right-dirty.left,height=dirty.bottom-dirty.top;
+            if(dc&&width>0&&height>0) {
+                HDC buffer=CreateCompatibleDC(dc);
+                HBITMAP surface=buffer?CreateCompatibleBitmap(dc,client.right,client.bottom):nullptr;
+                HGDIOBJ old=surface?SelectObject(buffer,surface):nullptr;
+                if(old) {
+                    IntersectClipRect(buffer,dirty.left,dirty.top,dirty.right,dirty.bottom);
+                    paint_window(buffer,client);
+                    BitBlt(dc,dirty.left,dirty.top,width,height,buffer,dirty.left,dirty.top,SRCCOPY);
+                    SelectObject(buffer,old);
+                } else paint_window(dc,client);
+                if(surface)DeleteObject(surface);
+                if(buffer)DeleteDC(buffer);
+            }
             if(message==WM_PAINT)EndPaint(hwnd,&paint);
             return 0;
         }
@@ -859,14 +902,19 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
             if(LOWORD(wp)==20&&HIWORD(wp)==BN_CLICKED&&mediaHelpUrl){auto url=wide(mediaHelpUrl);ShellExecuteW(hwnd,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL);return 0;}
             if(LOWORD(wp)==15&&HIWORD(wp)==BN_CLICKED){ShellExecuteW(hwnd,L"open",L"https://play.dungeonrunnersreborn.com/report-desync",nullptr,nullptr,SW_SHOWNORMAL);return 0;}
             if(LOWORD(wp)==13&&HIWORD(wp)==BN_CLICKED){ShellExecuteW(hwnd,L"open",L"https://play.dungeonrunnersreborn.com/",nullptr,nullptr,SW_SHOWNORMAL);return 0;}
-            if(HIWORD(wp)==BN_CLICKED){switch(LOWORD(wp)){case 1:run(1);break;case 2:run(2);break;case 3:run(3);break;case 4:{BROWSEINFOW info{};info.hwndOwner=hwnd;info.lpszTitle=L"Choose the Dungeon Runners game folder";info.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;LPITEMIDLIST item=SHBrowseForFolderW(&info);wchar_t selected[MAX_PATH];if(item&&SHGetPathFromIDListW(item,selected)){try{root=game_root(selected);SetWindowTextW(folder,selected);run(0);}catch(const std::exception& error){detail=wide(error.what());InvalidateRect(hwnd,nullptr,FALSE);}}CoTaskMemFree(item);break;}case 5:InterlockedExchange(&cancelled,1);detail=L"Cancelling...";InvalidateRect(hwnd,nullptr,FALSE);break;case 6:toggle_addons();break;case 9:addonsOpen=false;refresh();InvalidateRect(hwnd,nullptr,FALSE);break;case 10:ShellExecuteW(hwnd,L"open",L"https://www.dungeonrunnersreborn.com/",nullptr,nullptr,SW_SHOWNORMAL);break;case 11:ShellExecuteW(hwnd,L"open",L"https://dr-armory.com/",nullptr,nullptr,SW_SHOWNORMAL);break;case 12:ShellExecuteW(hwnd,L"open",L"https://discord.gg/hpXWhuS9Yj",nullptr,nullptr,SW_SHOWNORMAL);break;}}return 0;
+            if(HIWORD(wp)==BN_CLICKED){switch(LOWORD(wp)){case 1:run(1);break;case 2:run(2);break;case 3:run(3);break;case 4:{BROWSEINFOW info{};info.hwndOwner=hwnd;info.lpszTitle=L"Choose the Dungeon Runners game folder";info.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;LPITEMIDLIST item=SHBrowseForFolderW(&info);wchar_t selected[MAX_PATH];if(item&&SHGetPathFromIDListW(item,selected)){try{root=game_root(selected);SetWindowTextW(folder,selected);run(0);}catch(const std::exception& error){detail=wide(error.what());InvalidateRect(hwnd,nullptr,FALSE);}}CoTaskMemFree(item);break;}case 5:InterlockedExchange(&cancelled,1);EnableWindow(cancel,FALSE);detail=L"Cancelling...";invalidate_status(hwnd);break;case 6:toggle_addons();break;case 9:addonsOpen=false;refresh();InvalidateRect(hwnd,nullptr,FALSE);break;case 10:ShellExecuteW(hwnd,L"open",L"https://www.dungeonrunnersreborn.com/",nullptr,nullptr,SW_SHOWNORMAL);break;case 11:ShellExecuteW(hwnd,L"open",L"https://dr-armory.com/",nullptr,nullptr,SW_SHOWNORMAL);break;case 12:ShellExecuteW(hwnd,L"open",L"https://discord.gg/hpXWhuS9Yj",nullptr,nullptr,SW_SHOWNORMAL);break;}}return 0;
         case status_message:{
-            std::unique_ptr<State> state(reinterpret_cast<State*>(lp));status=wide(state->text);completed=state->done;total=state->size;
+            std::unique_ptr<State> state(reinterpret_cast<State*>(lp));
+            if(InterlockedCompareExchange(&cancelled,0,0))return 0;
+            status=wide(state->text);completed=state->done;total=state->size;
             const bool media=state->text=="Installing Media Feature Pack";
             if(media)detail=L"Approve the Windows prompt to add Media Feature Pack.";
             else if(total)detail=std::to_wstring(completed/1048576)+L" / "+std::to_wstring(total/1048576)+L" MiB";
             else detail=L"Please keep the launcher open.";
-            EnableWindow(cancel,state->text!="Installing"&&!media);layout(hwnd);return 0;
+            const bool canCancel=state->text!="Installing"&&!media;
+            if((IsWindowEnabled(cancel)!=0)!=canCancel)EnableWindow(cancel,canCancel);
+            invalidate_status(hwnd);
+            return 0;
         }
         case done_message:{
             std::unique_ptr<Done> done(reinterpret_cast<Done*>(lp));
@@ -890,7 +938,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
             if(closing||done->close)DestroyWindow(hwnd);
             return 0;
         }
-        case WM_CLOSE:if(busy){closing=true;InterlockedExchange(&cancelled,1);detail=L"Finishing the current operation...";InvalidateRect(hwnd,nullptr,FALSE);}else DestroyWindow(hwnd);return 0;
+        case WM_CLOSE:if(busy){closing=true;InterlockedExchange(&cancelled,1);EnableWindow(cancel,FALSE);detail=L"Finishing the current operation...";invalidate_status(hwnd);}else DestroyWindow(hwnd);return 0;
         case WM_DESTROY:
             KillTimer(hwnd,artworkTimer);KillTimer(hwnd,fadeTimer);KillTimer(hwnd,updateTimer);
             PostQuitMessage(0);return 0;
