@@ -6,8 +6,8 @@
     <RootNamespace>DungeonRunners.Android</RootNamespace>
     <ApplicationId>com.aardvarkland.dungeonrunners</ApplicationId>
     <ApplicationTitle>Dungeon Runners</ApplicationTitle>
-    <ApplicationDisplayVersion>1.0.3</ApplicationDisplayVersion>
-    <ApplicationVersion>10021</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.4</ApplicationDisplayVersion>
+    <ApplicationVersion>10022</ApplicationVersion>
     <AndroidRuntimeLibrary Condition="'$(AndroidRuntimeLibrary)' == ''">../../artifacts/android-runtime/library</AndroidRuntimeLibrary>
     <AndroidStripNativeLibraries>false</AndroidStripNativeLibraries>
     <RuntimeIdentifiers>android-arm64;android-x64;android-arm;android-x86</RuntimeIdentifiers>

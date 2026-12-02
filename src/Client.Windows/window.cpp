@@ -75,6 +75,14 @@ static void show_control(HWND control,bool visible) {
     const bool shown=(GetWindowLongW(control,GWL_STYLE)&WS_VISIBLE)!=0;
     if(shown!=visible)ShowWindow(control,visible?SW_SHOWNA:SW_HIDE);
 }
+static void set_action_available(HWND control,bool available) {
+    // Keep availability separate from the temporary input lock during an operation.
+    const bool previous=GetWindowLongPtrW(control,GWLP_USERDATA)!=0;
+    if(previous!=available)SetWindowLongPtrW(control,GWLP_USERDATA,available?1:0);
+    const bool enabled=available&&!busy;
+    if((IsWindowEnabled(control)!=0)!=enabled)EnableWindow(control,enabled);
+    else if(previous!=available)InvalidateRect(control,nullptr,FALSE);
+}
 static void move_control(HWND control,HWND parent,int x,int y,int width,int height) {
     RECT current{};
     if(GetWindowRect(control,&current)) {
@@ -257,15 +265,17 @@ static void refresh() {
     for(auto& row:addonRows) {
         row.installed=addon_installed(root,row.id);
         set_caption(row.action,row.installed?L"Uninstall":L"Install");
-        EnableWindow(row.action,!busy&&(installed||row.installed));
+        set_action_available(row.action,installed||row.installed);
     }
-    for(HWND item:{primary,update,folder,browse,addons,gameMonitor,createShortcut})EnableWindow(item,!busy);
-    EnableWindow(repair,!busy&&installed);
+    for(HWND item:{primary,update,browse,addons})set_action_available(item,true);
+    for(HWND item:{folder,gameMonitor,createShortcut})EnableWindow(item,!busy);
+    set_action_available(repair,installed);
     show_control(cancel,busy);
     show_control(addonClose,addonsOpen);
     const bool installedRuntime=exists(under(root,"Addons/Runtime/Addons.dll"));
     show_control(addonInstallAll,addonsOpen);show_control(addonRemoveAll,addonsOpen&&installedRuntime);
-    EnableWindow(addonInstallAll,!busy&&installed);EnableWindow(addonRemoveAll,!busy&&installedRuntime);
+    set_action_available(addonInstallAll,installed);
+    set_action_available(addonRemoveAll,installedRuntime);
     for(HWND item:{gameMonitor,monitorLabel,folder,browse,createShortcut,monitorHint})show_control(item,!addonsOpen);
     show_control(addonList,addonsOpen);
     const bool explicitMonitor=SendMessageW(gameMonitor,CB_GETCURSEL,0,0)>0;
@@ -487,7 +497,9 @@ static void draw_button(const DRAWITEMSTRUCT& item) {
     using namespace Gdiplus;
     const RECT& rect=item.rcItem;
     const Rect boundary(rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top);
-    const bool pressed=(item.itemState&ODS_SELECTED)!=0, disabled=(item.itemState&ODS_DISABLED)!=0;
+    const bool pressed=(item.itemState&ODS_SELECTED)!=0;
+    const bool temporarilyLocked=busy&&GetWindowLongPtrW(item.hwndItem,GWLP_USERDATA)!=0;
+    const bool disabled=(item.itemState&ODS_DISABLED)!=0&&!temporarilyLocked;
     const bool green=item.hwndItem==update&&updates.available();
     const bool large=item.hwndItem==primary||item.hwndItem==update||item.hwndItem==addons||item.hwndItem==quit;
     {
@@ -663,6 +675,7 @@ static LRESULT CALLBACK addon_list_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM 
             return 0;
         }
         case WM_PRINTCLIENT:paint_addon_rows(reinterpret_cast<HDC>(wp));return 0;
+        case WM_CTLCOLORBTN:return reinterpret_cast<LRESULT>(GetStockObject(NULL_BRUSH));
         case WM_DRAWITEM:paint_button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));return TRUE;
         case WM_VSCROLL:{
             SCROLLINFO info{sizeof info,SIF_PAGE|SIF_TRACKPOS};
@@ -897,6 +910,11 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
             if(message==WM_PAINT)EndPaint(hwnd,&paint);
             return 0;
         }
+        case WM_CTLCOLORBTN:
+            // The buffered owner draw paints the entire button.
+            if((GetWindowLongW(reinterpret_cast<HWND>(lp),GWL_STYLE)&BS_TYPEMASK)==BS_OWNERDRAW)
+                return reinterpret_cast<LRESULT>(GetStockObject(NULL_BRUSH));
+            break;
         case WM_CTLCOLOREDIT:case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:{HDC dc=reinterpret_cast<HDC>(wp);SetTextColor(dc,RGB(239,230,207));SetBkColor(dc,RGB(24,20,15));return reinterpret_cast<LRESULT>(fieldBrush);}
         case WM_MEASUREITEM:{auto item=reinterpret_cast<MEASUREITEMSTRUCT*>(lp);if(item->CtlType==ODT_COMBOBOX){item->itemHeight=pixels(24);return TRUE;}break;}
         case WM_DRAWITEM:{auto item=reinterpret_cast<DRAWITEMSTRUCT*>(lp);RECT r=item->rcItem;
@@ -1131,7 +1149,8 @@ int legacy_ui(bool smoke,const Path& previews,const Path& previewRoot) {
     else{
         SetTimer(window,artworkTimer,5000,nullptr);
         SetTimer(window,updateTimer,300000,nullptr);
-        ShowWindow(window,SW_SHOW);UpdateWindow(window);run(0);
+        run(0);
+        ShowWindow(window,SW_SHOW);UpdateWindow(window);
     }
     MSG message;while(GetMessageW(&message,nullptr,0,0)>0){if(message.message==WM_KEYDOWN&&message.wParam==VK_ESCAPE){if(addonsOpen){addonsOpen=false;refresh();InvalidateRect(window,nullptr,FALSE);}else SendMessageW(window,WM_CLOSE,0,0);continue;}if(!IsDialogMessageW(window,&message)){TranslateMessage(&message);DispatchMessageW(&message);}}
     if(artworkLoader) {

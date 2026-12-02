@@ -251,7 +251,7 @@ public sealed class MainActivity : Activity
         primary.Text = installed ? "Play" : "Install";
         primary.Enabled = !busy;
         update.Enabled = !busy && installed;
-        foreach (var button in new[] { primary, update }) button.Alpha = button.Enabled ? 1f : .45f;
+        update.Alpha = installed ? 1f : .45f;
         path.Visibility = installed ? ViewStates.Gone : ViewStates.Visible;
         cancel.Visibility = busy ? ViewStates.Visible : ViewStates.Gone;
     }

@@ -398,6 +398,12 @@ public partial class MainWindow : Window
         return bytes;
     }
 
+    private static void SetActionAvailability(Button button, bool available, bool busy)
+    {
+        button.Classes.Set("operation-locked", available && busy);
+        button.IsEnabled = available && !busy;
+    }
+
     private void RefreshActions()
     {
         if (!ready) return;
@@ -432,10 +438,10 @@ public partial class MainWindow : Window
         Mode = installed ? "play" : "install";
         PaintUpdates(installedVersion);
         Primary.Content = Mode == "play" ? "Play" : "Install game";
-        Primary.IsEnabled = !busy && (Mode == "play" || !running && (releaseBytes is not null || preview));
-        Update.IsEnabled = !busy && !running;
-        Repair.IsEnabled = !busy && !running && gamePresent;
-        Addons.IsEnabled = !busy;
+        SetActionAvailability(Primary, Mode == "play" || !running && (releaseBytes is not null || preview), busy);
+        SetActionAvailability(Update, !running, busy);
+        SetActionAvailability(Repair, !running && gamePresent, busy);
+        SetActionAvailability(Addons, true, busy);
         var selectedCount = 0;
         foreach (var addon in AddonCatalog.All)
         {
@@ -447,18 +453,20 @@ public partial class MainWindow : Window
             row.State.Text = present ? "Installed" : "Not installed";
             row.Install.IsVisible = !present;
             row.Uninstall.IsVisible = present;
-            row.Install.IsEnabled = row.Uninstall.IsEnabled = !busy && !running && installed && !removalPending;
+            var canChangeAddon = !running && installed && !removalPending;
+            SetActionAvailability(row.Install, canChangeAddon, busy);
+            SetActionAvailability(row.Uninstall, canChangeAddon, busy);
         }
         InstallAddons.IsVisible = selectedCount < AddonCatalog.All.Count && !removalPending;
-        InstallAddons.IsEnabled = !busy && !running && installed && !removalPending;
+        SetActionAvailability(InstallAddons, !running && installed && !removalPending, busy);
         UninstallAddons.IsVisible = addonsPresent || removalPending;
-        UninstallAddons.IsEnabled = !busy && !running && (addonsPresent || removalPending);
+        SetActionAvailability(UninstallAddons, !running && (addonsPresent || removalPending), busy);
         AddonNotice.IsVisible = running;
         DesktopShortcut.IsEnabled = !busy;
         DesktopShortcut.IsVisible = Mode == "install";
         InstallationPanel.IsVisible = !gamePresent;
         Folder.IsEnabled = !busy;
-        Browse.IsEnabled = !busy;
+        SetActionAvailability(Browse, true, busy);
         GameMonitor.IsEnabled = !busy && GameMonitors().Count > 0;
         RefreshGraphics();
         GraphicsMode.IsEnabled = GraphicsBackend.SupportsSelection && !busy && !running && graphicsError is null;

@@ -99,6 +99,7 @@
       "DeleteObject",
       "GdiAlphaBlend",
       "GetDeviceCaps",
+      "GetStockObject",
       "IntersectClipRect",
       "RemoveFontMemResourceEx",
       "RestoreDC",

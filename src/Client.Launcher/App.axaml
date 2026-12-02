@@ -28,7 +28,7 @@
       <Style Selector="^:pointerover /template/ Border#Fill"><Setter Property="BorderBrush" Value="#EBA953" /></Style>
       <Style Selector="^:pointerover"><Setter Property="Foreground" Value="#FFF3B0" /></Style>
       <Style Selector="^:pressed /template/ Border#Fill"><Setter Property="Opacity" Value="0.65" /></Style>
-      <Style Selector="^:disabled /template/ Border#Frame"><Setter Property="Opacity" Value="0.45" /></Style>
+      <Style Selector="^:disabled:not(.operation-locked) /template/ Border#Frame"><Setter Property="Opacity" Value="0.45" /></Style>
       <Style Selector="^:focus-visible /template/ Border#Frame"><Setter Property="BorderBrush" Value="#FFEAAF" /></Style>
     </ControlTheme>
     <ControlTheme x:Key="GameCheckBox" TargetType="CheckBox">
