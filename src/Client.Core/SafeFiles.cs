@@ -5,6 +5,8 @@ namespace DungeonRunners.Client;
 
 public static partial class SafeFiles
 {
+    internal const UnixFileMode ExecutableMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+        UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
     public static string Root(string directory)
     {
         if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory) || directory.StartsWith("\\\\", StringComparison.Ordinal))
@@ -55,7 +57,7 @@ public static partial class SafeFiles
         return path;
     }
 
-    public static void WriteAtomic(string path, byte[] data)
+    public static void WriteAtomic(string path, byte[] data, UnixFileMode? mode = null)
     {
         NoLinks(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -65,6 +67,7 @@ public static partial class SafeFiles
             using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 output.Write(data);
+                if (!OperatingSystem.IsWindows() && mode is { } unixMode) File.SetUnixFileMode(temp, unixMode);
                 output.Flush(true);
             }
             NoLinks(path);

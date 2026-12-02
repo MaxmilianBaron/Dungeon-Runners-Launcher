@@ -117,11 +117,16 @@ std::string hex(const unsigned char* data, size_t size) { const char* digits = "
 std::string hash(const void* data, size_t size) { unsigned char digest[32]; require(mbedtls_sha256(static_cast<const unsigned char*>(data), size, digest, 0) == 0, "SHA-256 failed."); return hex(digest, 32); }
 std::string hash(const Bytes& data) { return hash(data.data(), data.size()); }
 bool valid_hash(const std::string& value) { return value.size() == 64 && value.find_first_not_of("0123456789abcdef") == std::string::npos; }
-std::string file_hash(const Path& path) {
+std::string file_hash(const Path& path, bool cancellable) {
     no_links(path); File file(path, GENERIC_READ, OPEN_EXISTING);
     mbedtls_sha256_context ctx; mbedtls_sha256_init(&ctx); mbedtls_sha256_starts(&ctx, 0);
     unsigned char buffer[65536], digest[32]; DWORD count;
-    while (true) { require(ReadFile(file.handle, buffer, sizeof buffer, &count, nullptr), "File verification failed."); if (!count) break; require(mbedtls_sha256_update(&ctx, buffer, count) == 0, "SHA-256 failed."); }
+    while (true) {
+        if (cancellable) check_cancelled();
+        require(ReadFile(file.handle, buffer, sizeof buffer, &count, nullptr), "File verification failed.");
+        if (!count) break;
+        require(mbedtls_sha256_update(&ctx, buffer, count) == 0, "SHA-256 failed.");
+    }
     require(mbedtls_sha256_finish(&ctx, digest) == 0, "SHA-256 failed."); mbedtls_sha256_free(&ctx); return hex(digest, 32);
 }
 Bytes resource(int id) { auto r=FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA); require(r != nullptr, "Installer component is missing."); auto h=LoadResource(nullptr,r); auto p=static_cast<unsigned char*>(LockResource(h)); require(p != nullptr, "Cannot read installer component."); return Bytes(p,p+SizeofResource(nullptr,r)); }

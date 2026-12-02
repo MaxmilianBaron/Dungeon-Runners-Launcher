@@ -398,9 +398,10 @@ public sealed class MainActivity : Activity
             Say("Closing previous game", "Starting when cleanup finishes…");
             await Task.Delay(100, token);
         }
-        var saved = SafeFiles.Under(root, ".dr-client/manifest.json");
-        var bytes = manifest ?? (installer.InstalledManifest(root) is not null ? File.ReadAllBytes(saved) : await Latest(token));
-        await Task.Run(() => installer.PreparePlayAsync(root, bytes, token), token);
+        var cachedRelease = manifest;
+        Task<byte[]> AcquireManifest(CancellationToken ct) => cachedRelease is not null
+            ? Task.FromResult(cachedRelease) : downloads.ReadManifestAsync(ct);
+        await Task.Run(() => installer.PreparePlayAsync(root, AcquireManifest, token), token);
         await RemoveUnsupportedAddons(token);
         await PrepareTouchRuntime(token, true);
     }

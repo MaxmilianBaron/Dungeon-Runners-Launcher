@@ -1,11 +1,32 @@
 #include "launcher.h"
 
 namespace dr {
+static constexpr char pending_replacement[]=".dr-client/launcher-replacement.json";
 static uint64_t process_stamp(HANDLE process) { FILETIME created,ended,kernel,user;require(GetProcessTimes(process,&created,&ended,&kernel,&user)!=0,"Cannot identify launcher process.");return ((static_cast<uint64_t>(created.dwHighDateTime)<<32)|created.dwLowDateTime)+504911232000000000ULL; }
 static Path stage_path(const Json& plan) {
     std::string name=plan.at("directory");require(name.size()==48&&name.find("launcher-update-")==0&&name.substr(16).find_first_not_of("0123456789abcdef")==std::string::npos,"Invalid update directory.");
     require(valid_hash(plan.at("previousHash"))&&valid_hash(plan.at("newHash"))&&plan.at("parentId").get<uint64_t>()>0&&plan.at("parentId").get<uint64_t>()<=MAXDWORD&&plan.at("parentStart").get<uint64_t>()>0,"Invalid update identity.");
     return under(absolute(wide(plan.at("root"))),".dr-client/"+name);
+}
+static void recover_launcher_locked(const Path& root) {
+    const Path journal=under(root,pending_replacement);
+    if(!exists(journal))return;
+    const auto plan=parse(read(journal,8192));
+    require(_wcsicmp(absolute(wide(plan.at("root"))).c_str(),root.c_str())==0,"Invalid launcher replacement owner.");
+    const Path stage=stage_path(plan),marker=under(root,".dr-client/launcher.sha256");
+    const auto installed=file_hash(under(root,"DungeonRunnersLauncher.exe"));
+    const auto saved=string(read(marker,128));
+    const std::string before=plan.at("previousHash"),after=plan.at("newHash");
+    require((installed==before||installed==after)&&(saved==before||saved==after)&&
+        file_hash(under(stage,"previous"))==before,"Launcher replacement files changed during recovery. The backup was preserved.");
+    if(saved!=installed)atomic_write(marker,bytes(installed));
+    const bool updated=installed==after;
+    const Json result={{"success",updated},{"message",updated?"The interrupted launcher update was completed.":"The previous launcher was preserved."}};
+    atomic_write(under(root,".dr-client/launcher-update-result.json"),bytes(result.dump()));
+    require(DeleteFileW(journal.c_str())!=0,"Cannot clear the completed launcher replacement journal.");
+}
+static void recover_launcher(const Path& root) {
+    if(exists(under(root,pending_replacement)))installation_lock(root,[&]{recover_launcher_locked(root);});
 }
 int update_worker(const Path& path) {
     try {
@@ -20,16 +41,21 @@ int update_worker(const Path& path) {
         Path lock_path=under(root,".dr-client/update.lock");HANDLE lock=CreateFileW(lock_path.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);require(lock!=INVALID_HANDLE_VALUE,"Another update is running.");
         try {
             require(string(read(under(root,".dr-client/owner"),128))=="Dungeon-Runners-Launcher:1","Invalid installation owner.");
+            recover_launcher_locked(root);
             Path target=under(root,"DungeonRunnersLauncher.exe"),marker=under(root,".dr-client/launcher.sha256"),backup=under(stage,"previous");std::string before=plan.at("previousHash"),after=plan.at("newHash");
             require(file_hash(target)==before&&string(read(marker,128))==before,"The installed launcher changed. It was preserved.");
             require(!exists(backup)&&CopyFileW(target.c_str(),backup.c_str(),TRUE)&&file_hash(backup)==before,"Cannot back up the launcher.");
+            const Path journal=under(root,pending_replacement);
+            atomic_write(journal,bytes(plan.dump()));
             try {
                 atomic_write(target,read(self(),268435456));require(file_hash(target)==after,"Updated launcher verification failed.");atomic_write(marker,bytes(after));
                 atomic_write(under(root,".dr-client/launcher-update-result.json"),bytes(Json({{"success",true},{"message","Launcher updated successfully."}}).dump()));
                 start(target,{},root,false);
             } catch(...) {
-                if(exists(target)&&file_hash(target)==after){atomic_write(target,read(backup,268435456));atomic_write(marker,bytes(before));}throw;
+                if(exists(target)&&file_hash(target)==after){atomic_write(target,read(backup,268435456));atomic_write(marker,bytes(before));}
+                recover_launcher_locked(root);throw;
             }
+            require(DeleteFileW(journal.c_str())!=0,"Cannot clear the completed launcher replacement journal.");
         } catch(...) {CloseHandle(lock);throw;}CloseHandle(lock);return 0;
     } catch(const std::exception& e) {
         try { Json plan=parse(read(path,8192));Path root=absolute(wide(plan.at("root")));stage_path(plan);atomic_write(under(root,".dr-client/launcher-update-result.json"),bytes(Json({{"success",false},{"message",std::string("Launcher update failed. ")+e.what()}}).dump())); }catch(...){}
@@ -54,6 +80,7 @@ static LauncherRelease launcher_release() {
     return {tag,url,digest.substr(7),size};
 }
 std::string launcher_update_version(const Path& root) {
+    recover_launcher(root);
     const Path target=under(root,"DungeonRunnersLauncher.exe");
     const Path marker=under(root,".dr-client/launcher.sha256");
     if(!exists(target)||!exists(marker))return {};
@@ -63,6 +90,7 @@ std::string launcher_update_version(const Path& root) {
     return installed!=latest.sha?latest.tag:std::string{};
 }
 bool update_launcher(const Path& root,const Progress& progress) {
+    recover_launcher(root);
     const auto latest=launcher_release();
     const auto& sha=latest.sha;
     const auto size=latest.size;

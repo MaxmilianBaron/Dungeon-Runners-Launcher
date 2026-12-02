@@ -17,6 +17,7 @@ public sealed class Installer
         && left.Packages.SelectMany(p => p.Files).OrderBy(f => f.Path, StringComparer.Ordinal)
             .SequenceEqual(right.Packages.SelectMany(p => p.Files).OrderBy(f => f.Path, StringComparer.Ordinal));
     private const string Owner = "Dungeon-Runners-Launcher:1";
+    private const string ManifestPath = ".dr-client/manifest.json";
     private readonly string publicKey;
     private readonly Action<string> gameGuard;
     private readonly Action<string>? checkpoint;
@@ -33,10 +34,16 @@ public sealed class Installer
     public ClientManifest? InstalledManifest(string directory)
     {
         var root = SafeFiles.Root(directory);
-        var state = SafeFiles.Under(root, ".dr-client/manifest.json");
+        var saved = ReadInstalledManifest(root);
+        return saved is null ? null : Catalog.Verify(saved, publicKey);
+    }
+
+    private static byte[]? ReadInstalledManifest(string root)
+    {
+        var state = SafeFiles.Under(root, ManifestPath);
         if (!File.Exists(state)) return null;
         if (new FileInfo(state).Length > 128 * 1024) throw new InvalidDataException("Saved manifest is too large.");
-        return Catalog.Verify(File.ReadAllBytes(state), publicKey);
+        return File.ReadAllBytes(state);
     }
 
     public static FileStream Lock(string root)
@@ -144,6 +151,13 @@ public sealed class Installer
                 if (name == executable.Path && originalImage is not null && await Catalog.HashAsync(target, token) != ClientCompatibility.Hash(originalImage)) throw new IOException("The executable changed during the update.");
                 entries.Add(new(name, File.Exists(target), File.Exists(target) ? await Catalog.HashAsync(target, token) : null, await Catalog.HashAsync(source, token)));
             }
+            var saved = ReadInstalledManifest(root);
+            if (saved is null || !saved.AsSpan().SequenceEqual(signedManifest))
+            {
+                SafeFiles.WriteAtomic(SafeFiles.Under(stage, ManifestPath), signedManifest);
+                var previousHash = saved is null ? null : ClientCompatibility.Hash(saved);
+                entries.Add(new(ManifestPath, saved is not null, previousHash, ClientCompatibility.Hash(signedManifest)));
+            }
             token.ThrowIfCancellationRequested();
             gameGuard(root);
             if (originalImage is not null && await Catalog.HashAsync(executablePath, token) != ClientCompatibility.Hash(originalImage)) throw new IOException("The executable changed during the update.");
@@ -171,11 +185,10 @@ public sealed class Installer
             CreateRuntimeFolders(root);
             checkpoint?.Invoke("commit");
             SafeFiles.WriteAtomic(SafeFiles.Under(transaction, "journal.json"), JsonSerializer.SerializeToUtf8Bytes(new Transaction(true, entries.ToArray()), Catalog.Json));
-            SafeFiles.WriteAtomic(SafeFiles.Under(work, "manifest.json"), signedManifest);
             SafeFiles.DeleteOwnedTree(work, transaction);
             foreach (var archive in archives)
                 if (archive.StartsWith(SafeFiles.Under(work, "cache") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) File.Delete(archive);
-            return new(manifest.Version, entries.Count, recovered);
+            return new(manifest.Version, pending.Count, recovered);
         }
         catch
         {
@@ -227,7 +240,7 @@ public sealed class Installer
         }
         if (new FileInfo(path).Length > 65536) throw new IOException("Invalid recovery journal. Keep the launcher data folder for recovery.");
         var journal = JsonSerializer.Deserialize<Transaction>(File.ReadAllBytes(path), Catalog.Json) ?? throw new IOException("Empty recovery journal.");
-        if (journal.Files is null || journal.Files.Length > 16 || journal.Files.Any(f => f is null || !Catalog.Managed.Contains(f.Path) || !Catalog.IsHash(f.NewHash) || f.Existed != Catalog.IsHash(f.PreviousHash)) || journal.Files.Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != journal.Files.Length)
+        if (journal.Files is null || journal.Files.Length > 16 || journal.Files.Any(f => f is null || f.Path != ManifestPath && !Catalog.Managed.Contains(f.Path) || !Catalog.IsHash(f.NewHash) || f.Existed != Catalog.IsHash(f.PreviousHash)) || journal.Files.Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != journal.Files.Length)
             throw new IOException("Invalid recovery journal. No files were changed.");
         if (!journal.Committed)
         {
@@ -266,9 +279,14 @@ public sealed class Installer
             Directory.CreateDirectory(SafeFiles.Under(root, folder));
     }
 
-    public async Task PreparePlayAsync(string directory, byte[] signedManifest, CancellationToken token, Action<string>? launch = null)
+    public Task PreparePlayAsync(string directory, byte[] signedManifest, CancellationToken token, Action<string>? launch = null)
     {
-        var manifest = Catalog.Verify(signedManifest, publicKey);
+        return PreparePlayAsync(directory, _ => Task.FromResult(signedManifest), token, launch);
+    }
+
+    public async Task PreparePlayAsync(string directory, Func<CancellationToken, Task<byte[]>> acquireManifest,
+        CancellationToken token, Action<string>? launch = null)
+    {
         var root = SafeFiles.Root(directory);
         using var installLock = Lock(root);
         if (Directory.Exists(SafeFiles.Under(root, ".dr-client/transaction")) || AddonRemoval.Pending(root) || AndroidAddons.Pending(root) || GraphicsBackend.Pending(root))
@@ -276,7 +294,10 @@ public sealed class Installer
             gameGuard(root);
             await RecoverAsync(root);
         }
-        var adopting = InstalledManifest(root) is null;
+        token.ThrowIfCancellationRequested();
+        var saved = ReadInstalledManifest(root);
+        var signedManifest = saved ?? await acquireManifest(token);
+        var manifest = Catalog.Verify(signedManifest, publicKey);
         foreach (var file in manifest.Packages.SelectMany(p => p.Files).Where(f => !f.Seed))
         {
             var path = SafeFiles.Under(root, file.Path);
@@ -286,7 +307,7 @@ public sealed class Installer
                 continue;
             }
             if (!File.Exists(path) || new FileInfo(path).Length != file.Size) throw new IOException("A game file is missing or incomplete. Select Repair.");
-            if ((adopting || file.Path.EndsWith(".exe", StringComparison.Ordinal) || file.Path.EndsWith(".dll", StringComparison.Ordinal)) && await Catalog.HashAsync(path, token) != file.Sha256)
+            if (await Catalog.HashAsync(path, token) != file.Sha256)
                 throw new IOException("The game needs verification. Select Repair before playing.");
         }
         token.ThrowIfCancellationRequested();
@@ -299,7 +320,7 @@ public sealed class Installer
             gameGuard(root);
             SafeFiles.WriteAtomic(config, connectionConfig);
         }
-        if (adopting) SafeFiles.WriteAtomic(SafeFiles.Under(root, ".dr-client/manifest.json"), signedManifest);
+        if (saved is null) SafeFiles.WriteAtomic(SafeFiles.Under(root, ManifestPath), signedManifest);
         token.ThrowIfCancellationRequested();
         launch?.Invoke(root);
     }

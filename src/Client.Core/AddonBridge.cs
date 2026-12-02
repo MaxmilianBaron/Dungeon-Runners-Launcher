@@ -208,8 +208,7 @@ public static partial class AddonBridge
             return "Installed addons updated. Settings and history were preserved.";
         }
         using var installLock = Installer.Lock(root);
-        GraphicsBackend.Recover(root);
-        await AddonRemoval.RecoverAsync(root);
+        await Installer.RecoverAsync(root);
         var work = SafeFiles.Under(root, ".dr-client");
         var stage = SafeFiles.Under(work, "addons-" + Guid.NewGuid().ToString("N"));
         var update = File.Exists(SafeFiles.Under(root, "Addons/Runtime/Addons.dll"));

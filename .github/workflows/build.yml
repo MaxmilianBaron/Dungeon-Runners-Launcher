@@ -21,8 +21,6 @@ concurrency:
 jobs:
   desktop:
     timeout-minutes: 30
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -48,10 +46,24 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
         with:
-          dotnet-version: 8.0.x
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+      - name: Installation recovery and integrity
+        run: dotnet run --project Build/Client.RecoveryCheck -c Release -- "$env:RUNNER_TEMP"
+      - name: Native manifest contract
+        if: runner.os == 'Windows'
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP 'manifest-check'
+          & cmake -S src/AardvarkManifest -B $build -G 'Visual Studio 17 2022' -A Win32 -DAARDVARK_MANIFEST_TESTS=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & cmake --build $build --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ctest --test-dir $build -C Release --output-on-failure
+          exit $LASTEXITCODE
       - name: Installation filesystem free space
         if: runner.os == 'Linux'
         shell: bash
@@ -117,14 +129,14 @@ jobs:
             & ./Build/Check-GameDisplay.ps1
           }
           if ($LASTEXITCODE -ne 0) { throw 'Game monitor placement check failed.' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure() && runner.os == 'macOS'
         with:
           name: Runtime-diagnostics-${{ matrix.artifact }}
           path: artifacts/runtime
           if-no-files-found: ignore
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name == 'workflow_dispatch' && inputs.release_tag == ''
         with:
           name: Dungeon-Runners-Launcher-${{ matrix.artifact }}
@@ -139,46 +151,71 @@ jobs:
             artifacts/Dungeon-Runners-Launcher-Linux.run
             artifacts/Dungeon-Runners-Launcher-SteamDeck.run
           retention-days: 1
-      - name: Draft release installers
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && (matrix.platform != 'Mac' || matrix.artifact == 'Mac')
+        with:
+          name: release-platform-${{ matrix.artifact }}
+          path: |
+            artifacts/DungeonRunnersLauncher.exe
+            artifacts/DungeonRunnersLauncher-linux-*
+            artifacts/DungeonRunnersLauncher-osx-*
+            artifacts/Dungeon-Runners-Launcher-Mac.dmg
+            artifacts/Dungeon-Runners-Launcher-Linux*.AppImage
+            artifacts/Dungeon-Runners-Launcher-Linux*.deb
+            artifacts/Dungeon-Runners-Launcher-Linux*.rpm
+            artifacts/Dungeon-Runners-Launcher-Linux.run
+            artifacts/Dungeon-Runners-Launcher-SteamDeck.run
+          if-no-files-found: error
+          retention-days: 1
+
+  update-index:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
+    needs: desktop
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-platform-*
+          path: release-files
+          merge-multiple: true
+      - name: Upload verified installers and update index to draft
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           $version = ([xml](Get-Content -LiteralPath 'Directory.Build.props' -Raw)).Project.PropertyGroup.Version
           if ($env:RELEASE_TAG -cne "v$version") { throw 'Release tag does not match the launcher version.' }
-          $release = & gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish,tagName | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or -not $release.isDraft -or $release.targetCommitish -ne $env:GITHUB_SHA) { throw 'An existing draft release for this exact commit is required.' }
-          $names = switch ('${{ matrix.platform }}') {
-            Windows { @('DungeonRunnersLauncher.exe') }
-            Mac { @('DungeonRunnersLauncher-osx-x64', 'DungeonRunnersLauncher-osx-arm64', 'Dungeon-Runners-Launcher-Mac.dmg') }
-            Linux { @('DungeonRunnersLauncher-linux-x64', 'DungeonRunnersLauncher-linux-arm64', 'Dungeon-Runners-Launcher-Linux.AppImage', 'Dungeon-Runners-Launcher-Linux-arm64.AppImage', 'Dungeon-Runners-Launcher-Linux.deb', 'Dungeon-Runners-Launcher-Linux-arm64.deb', 'Dungeon-Runners-Launcher-Linux.rpm', 'Dungeon-Runners-Launcher-Linux-arm64.rpm', 'Dungeon-Runners-Launcher-Linux.run', 'Dungeon-Runners-Launcher-SteamDeck.run') }
-          }
-          $files = @($names | ForEach-Object { (Get-Item -LiteralPath (Join-Path 'artifacts' $_) -ErrorAction Stop).FullName })
-          & gh release upload $env:RELEASE_TAG @files --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { throw 'Draft installer upload failed.' }
-
-  update-index:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
-    needs: desktop
-    runs-on: ubuntu-22.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - name: Publish launcher update index to draft
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: |
           $draft = & gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json apiUrl,isDraft,targetCommitish,tagName | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or -not $draft.isDraft -or $draft.targetCommitish -cne $env:GITHUB_SHA -or $draft.tagName -cne $env:RELEASE_TAG) {
             throw 'An existing draft release for this exact commit is required.'
           }
+          $names = @('DungeonRunnersLauncher.exe', 'DungeonRunnersLauncher-linux-x64', 'DungeonRunnersLauncher-linux-arm64', 'DungeonRunnersLauncher-osx-x64', 'DungeonRunnersLauncher-osx-arm64')
+          $installers = $names + @(
+            'Dungeon-Runners-Launcher-Mac.dmg', 'Dungeon-Runners-Launcher-Linux.AppImage', 'Dungeon-Runners-Launcher-Linux-arm64.AppImage',
+            'Dungeon-Runners-Launcher-Linux.deb', 'Dungeon-Runners-Launcher-Linux-arm64.deb', 'Dungeon-Runners-Launcher-Linux.rpm',
+            'Dungeon-Runners-Launcher-Linux-arm64.rpm', 'Dungeon-Runners-Launcher-Linux.run', 'Dungeon-Runners-Launcher-SteamDeck.run'
+          )
+          $files = @(Get-ChildItem -LiteralPath 'release-files' -File)
+          if (Compare-Object $installers $files.Name -CaseSensitive) { throw 'Unexpected installer artifact list.' }
+          $paths = @($files.FullName)
+          & gh release upload $env:RELEASE_TAG @paths --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'Draft installer upload failed.' }
           $release = & gh api $draft.apiUrl | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Could not read the draft release assets.' }
-          $names = @('DungeonRunnersLauncher.exe', 'DungeonRunnersLauncher-linux-x64', 'DungeonRunnersLauncher-linux-arm64', 'DungeonRunnersLauncher-osx-x64', 'DungeonRunnersLauncher-osx-arm64')
+          foreach ($file in $files) {
+            $uploaded = @($release.assets | Where-Object name -ceq $file.Name)
+            $digest = 'sha256:' + (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+            if ($uploaded.Count -ne 1 -or $uploaded[0].digest -cne $digest -or $uploaded[0].size -ne $file.Length) {
+              throw "Draft asset differs from the verified artifact: $($file.Name)"
+            }
+          }
           $assets = foreach ($name in $names) {
             $entries = @($release.assets | Where-Object { $_.name -ceq $name })
             if ($entries.Count -ne 1 -or $entries[0].state -ne 'uploaded' -or $entries[0].digest -cnotmatch '^sha256:[a-f0-9]{64}$' -or $entries[0].size -le 0 -or $entries[0].size -gt 256MB) {

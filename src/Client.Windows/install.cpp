@@ -3,6 +3,7 @@
 
 namespace dr {
 static const std::set<std::string> managed={"DungeonRunners.exe","dbghelp.dll","fmodex.dll","game.pkg","game.pki","config/default.cfg","config/resourcemanager.cfg","config/DungeonRunners.cfg","config/User.cfg"};
+static constexpr char manifest_path[]=".dr-client/manifest.json";
 static bool seed(const std::string& path) { return path=="config/DungeonRunners.cfg"||path=="config/User.cfg"; }
 static Bytes base64(const std::string& data) { require(data.size()<175000,"Encoded data is too large."); Bytes out(data.size()); size_t len=0; require(mbedtls_base64_decode(out.data(),out.size(),&len,reinterpret_cast<const unsigned char*>(data.data()),data.size())==0,"Invalid encoded manifest."); out.resize(len); return out; }
 static Bytes der_signature(const Bytes& signature) {
@@ -35,7 +36,7 @@ Json manifest(const Bytes& signed_bytes) {
     require(paths==managed&&total<=4294967296ULL,"Incomplete client manifest."); return data;
 }
 std::string game_update_version(const Path& root, const Json& release) {
-    const Path saved=under(root,".dr-client/manifest.json");
+    const Path saved=under(root,manifest_path);
     if(!exists(saved)||!exists(under(root,"DungeonRunners.exe")))return {};
     const Json installed=manifest(read(saved,131072));
     const std::string latest=release.at("version");
@@ -89,7 +90,7 @@ void recover(const Path& root) {
     Path tx=under(root,".dr-client/transaction"),path=under(tx,"journal.json"); if(!exists(tx))return;
     if(exists(path)) {
         Json journal=parse(read(path,65536)); const auto& files=journal.at("files"); require(files.is_array()&&files.size()<=16,"Invalid recovery journal."); std::set<std::string> seen;
-        for(const auto& file:files) { std::string name=file.at("path"); require(managed.count(name)&&seen.insert(name).second&&valid_hash(file.at("newHash"))&&(!file.at("existed").get<bool>()||valid_hash(file.at("previousHash"))),"Invalid recovery file."); }
+        for(const auto& file:files) { std::string name=file.at("path"); require((name==manifest_path||managed.count(name))&&seen.insert(name).second&&valid_hash(file.at("newHash"))&&(!file.at("existed").get<bool>()||valid_hash(file.at("previousHash"))),"Invalid recovery file."); }
         if(!journal.at("committed").get<bool>()) for(auto it=files.rbegin();it!=files.rend();++it) {
             const auto& file=*it; std::string name=file.at("path"); Path target=under(root,name),source=under(tx,"new/"+name),backup=under(tx,"previous/"+name); bool existed=file.at("existed");
             if(exists(backup)) { require(existed&&file_hash(backup)==file.at("previousHash"),"Recovery backup verification failed."); if(exists(target)) { require(file_hash(target)==file.at("newHash"),"A file was edited after the interrupted update. It was preserved."); require(DeleteFileW(target.c_str())!=0,"Cannot restore game file."); } folders(directory(target)); require(MoveFileW(backup.c_str(),target.c_str())!=0,"Cannot restore game backup."); }
@@ -125,7 +126,7 @@ static void stage(const Json& package,const Path& archive,const Path& root) {
 }
 void install(const Path& root,const Bytes& signed_bytes,const Progress& progress) {
     Json data=manifest(signed_bytes); game_closed(); folders(root); Lock lock(root); recover(root); recover_addons(root); recover_graphics(root);
-    Path work=under(root,".dr-client"),saved=under(work,"manifest.json");
+    Path work=under(root,".dr-client"),saved=under(root,manifest_path);
     if(exists(saved))require(version(data.at("version"))>=version(manifest(read(saved,131072)).at("version")),"An older release cannot replace the installed game.");
     std::set<std::string> pending; Bytes existing_image,updated_image;
     Path executable=under(root,"DungeonRunners.exe"); if(exists(executable)) { existing_image=read(executable,33554432); updated_image=prepare_client(existing_image); }
@@ -150,12 +151,20 @@ void install(const Path& root,const Bytes& signed_bytes,const Progress& progress
         if(pending.count("DungeonRunners.exe")&&!existing_image.empty()) { require(file_hash(executable)==hash(existing_image),"The executable changed during update."); write(under(tx,"new/DungeonRunners.exe"),updated_image); }
         Path config=under(root,"config/DungeonRunners.cfg"); Bytes before=exists(config)?read(config,65536):Bytes{}; auto connected=connection_config(before); if(connected!=before) { pending.insert("config/DungeonRunners.cfg");write(under(tx,"new/config/DungeonRunners.cfg"),connected); }
         Json entries=Json::array(); for(const auto& name:pending) { Path target=under(root,name); entries.push_back({{"path",name},{"existed",exists(target)},{"previousHash",exists(target)?Json(file_hash(target)):Json(nullptr)},{"newHash",file_hash(under(tx,"new/"+name))}}); }
+        const bool had_manifest=exists(saved);
+        const auto previous_manifest=had_manifest?read(saved,131072):Bytes{};
+        if(previous_manifest!=signed_bytes) {
+            write(under(tx,std::string("new/")+manifest_path),signed_bytes);
+            entries.push_back({{"path",manifest_path},{"existed",had_manifest},
+                {"previousHash",had_manifest?Json(hash(previous_manifest)):Json(nullptr)},
+                {"newHash",hash(signed_bytes)}});
+        }
         check_cancelled();game_closed(); Json journal={{"committed",false},{"files",entries}}; atomic_write(under(tx,"journal.json"),bytes(journal.dump())); if(progress)progress("Installing",0,0);
         for(const auto& item:entries) { std::string name=item.at("path"); Path target=under(root,name),backup=under(tx,"previous/"+name),source=under(tx,"new/"+name); folders(directory(target));folders(directory(backup));
             if(item.at("existed").get<bool>()) { require(file_hash(target)==item.at("previousHash"),"A game file changed during update.");require(MoveFileW(target.c_str(),backup.c_str())!=0,"Cannot back up game file."); } else require(!exists(target),"A file appeared during update.");
             require(MoveFileW(source.c_str(),target.c_str())!=0,"Cannot install game file.");
         }
-        runtime_folders(root);journal["committed"]=true;atomic_write(under(tx,"journal.json"),bytes(journal.dump()));atomic_write(saved,signed_bytes);remove_tree(tx);
+        runtime_folders(root);journal["committed"]=true;atomic_write(under(tx,"journal.json"),bytes(journal.dump()));remove_tree(tx);
     } catch(...) { recover(root);throw; }
 }
 void entry_points(const Path& root, bool desktop_shortcut) {
@@ -219,22 +228,57 @@ void requirements(const Path& root,const Progress& progress) {
     const std::string digest="053f76dcbb28802e23341b6a787e3b0791c0fa5c8d4d011b1044172dbf89c73b";
     if(!exists(exe)||length(exe)!=100275120||file_hash(exe)!=digest) download("https://download.microsoft.com/download/8/4/a/84a35bf1-dafe-4ae8-82af-ad2ae20b6b14/directx_Jun2010_redist.exe",exe,100275120,progress);
     require(length(exe)==100275120&&file_hash(exe)==digest,"DirectX download verification failed."); check_cancelled();
-    Path extracted=under(cache,"extracted");folders(extracted);require(start(exe,{L"/Q",L"/T:"+extracted},cache,true)==0,"DirectX extraction failed.");
-    Path selected=under(cache,"required");folders(selected); for(const char* name:{"DXSETUP.exe","DSETUP.dll","dsetup32.dll","dxupdate.cab","OCT2006_d3dx9_31_x86.cab","Nov2008_d3dx9_40_x86.cab"}) { Path input=under(extracted,name),output=under(selected,name); require(exists(input)&&CopyFileW(input.c_str(),output.c_str(),FALSE),"DirectX extraction is incomplete."); }
-    OSVERSIONINFOW os{};os.dwOSVersionInfoSize=sizeof os;GetVersionExW(&os);DWORD code=start(under(selected,"DXSETUP.exe"),{L"/silent"},selected,true,os.dwMajorVersion>=6);
+    GUID id;
+    require(SUCCEEDED(CoCreateGuid(&id)),"Cannot create DirectX staging folder.");
+    const Path stage=under(local_data(),"Dungeon Runners Launcher/directx-"+hex(reinterpret_cast<const unsigned char*>(&id),sizeof id));
+    require(!exists(stage),"DirectX staging folder already exists.");
+    DWORD code=0;
+    try {
+        struct Pins {
+            std::vector<HANDLE> files;
+            ~Pins(){for(auto handle:files)CloseHandle(handle);}
+            void open(const Path& path) {
+                const HANDLE handle=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+                require(handle!=INVALID_HANDLE_VALUE,"Cannot protect a DirectX setup file.");
+                files.push_back(handle);
+            }
+        } pinned;
+        pinned.files.reserve(7);
+        pinned.open(exe);
+        require(file_hash(exe)==digest,"DirectX extraction source failed verification.");
+        const Path extracted=under(stage,"extracted"),selected=under(stage,"required");
+        folders(extracted);
+        require(start(exe,{L"/Q",L"/T:"+extracted},stage,true)==0,"DirectX extraction failed.");
+        folders(selected);
+        const auto components=parse(resource(107));
+        for(const auto& item:components.members()) {
+            const Path input=under(extracted,item.first),output=under(selected,item.first);
+            require(CopyFileW(input.c_str(),output.c_str(),TRUE)!=0,"DirectX extraction is incomplete.");
+            pinned.open(output);
+            require(file_hash(output)==item.second,"A DirectX setup component failed verification.");
+        }
+        OSVERSIONINFOW os{};os.dwOSVersionInfoSize=sizeof os;GetVersionExW(&os);
+        code=start(under(selected,"DXSETUP.exe"),{L"/silent"},selected,true,os.dwMajorVersion>=6);
+    } catch(...) {
+        if(exists(stage))try{remove_tree(stage);}catch(...){}
+        throw;
+    }
+    remove_tree(stage);
     require((code==0||code==3010)&&exists(under(system,"d3dx9_31.dll"))&&exists(under(system,"d3dx9_40.dll")),"DirectX setup did not finish. Select Repair to retry.");
 }
 void play(const Path& root,const Progress& progress) {
     ensure_graphics(root,progress);
-    Path saved=under(root,".dr-client/manifest.json"); auto signed_bytes=exists(saved)?read(saved,131072):download(feed,131072); Json data=manifest(signed_bytes);
     { Lock lock(root); if(exists(under(root,".dr-client/transaction"))){game_closed();recover(root);}
       if(graphics_pending(root)){game_closed();recover_graphics(root);}
       if(exists(under(root,".dr-client/android-addon-install.json"))||exists(under(root,".dr-client/addon-removal.json"))){game_closed();recover_addons(root);}
+      Path saved=under(root,manifest_path); const bool adopting=!exists(saved);
+      auto signed_bytes=adopting?download(feed,131072):read(saved,131072); Json data=manifest(signed_bytes);
+      if(progress)progress("Checking game files",0,0);
       for(const auto& package:data.at("packages"))for(const auto& file:package.at("files")) { std::string name=file.at("path");if(seed(name))continue;Path path=under(root,name);require(exists(path),"A game file is missing. Select Repair.");
         if(name=="DungeonRunners.exe")require(compatible(read(path,33554432),parse(resource(102)).at("installed")),"The game executable is incompatible. Select Repair.");
-        else { require(length(path)==file.at("size").get<uint64_t>(),"A game file is incomplete. Select Repair.");if(!exists(saved)||name.find(".dll")!=std::string::npos)require(file_hash(path)==file.at("sha256"),"A game file failed verification. Select Repair."); }
+        else { require(length(path)==file.at("size").get<uint64_t>(),"A game file is incomplete. Select Repair.");require(file_hash(path,true)==file.at("sha256"),"A game file failed verification. Select Repair."); }
       }
-      runtime_folders(root);Path config=under(root,"config/DungeonRunners.cfg");Bytes original=exists(config)?read(config,65536):Bytes{},connected=connection_config(original);if(original!=connected){game_closed();atomic_write(config,connected);}if(!exists(saved))atomic_write(saved,signed_bytes);
+      runtime_folders(root);Path config=under(root,"config/DungeonRunners.cfg");Bytes original=exists(config)?read(config,65536):Bytes{},connected=connection_config(original);if(original!=connected){game_closed();atomic_write(config,connected);}if(adopting)atomic_write(saved,signed_bytes);
     }
     requirements(root,progress);windows_media(progress);ensure_arm_emulation(root,progress);check_cancelled();launch_game(root);
 }

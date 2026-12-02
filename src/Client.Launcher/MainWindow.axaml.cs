@@ -149,10 +149,12 @@ public partial class MainWindow : Window
         ShowReady();
         try
         {
-            GameTaskbar.ConfigureExisting(SafeFiles.Root(Folder.Text!));
-            if (LauncherReplacement.ReadResult(SafeFiles.Root(Folder.Text!)) is { } result)
+            var root = SafeFiles.Root(Folder.Text!);
+            await LauncherReplacement.RecoverAsync(root);
+            if (closed) return;
+            GameTaskbar.ConfigureExisting(root);
+            if (LauncherReplacement.ReadResult(root) is { } result)
             {
-                var root = SafeFiles.Root(Folder.Text!);
                 if (result.Success && GameLaunch.IsInstalled(root))
                     await CompleteLauncherUpdateAsync(root);
                 else
@@ -689,12 +691,9 @@ public partial class MainWindow : Window
             var root = SafeFiles.Root(Folder.Text ?? "");
             ClientCompatibility.Require(root, ClientCompatibility.Read(SafeFiles.Under(root, "DungeonRunners.exe")), ClientCompatibility.Installed);
             var requirements = await EnsureRequirementsAsync(root, token, prepareMedia: true);
-            var manifest = LocalManifest() ?? releaseBytes;
-            if (manifest is null)
-            {
-                await FetchAsync(token);
-                manifest = releaseBytes ?? throw new IOException("The game release could not be verified. Select Update to retry.");
-            }
+            var cachedRelease = releaseBytes;
+            Task<byte[]> AcquireManifest(CancellationToken ct) => cachedRelease is not null
+                ? Task.FromResult(cachedRelease) : downloads.ReadManifestAsync(ct);
             Status.Text = "Starting game";
             Detail.Text = "Checking the client and connection settings…";
             if (!IsRunning(root)) await InstallEntryPointsAsync(root, false);
@@ -703,7 +702,7 @@ public partial class MainWindow : Window
             if (monitorSelection.Length > 0 && monitor is null) throw new IOException("The selected game monitor is unavailable. Choose Use game settings or reconnect the monitor.");
             if (requirements.Wine is not null)
             {
-                await Task.Run(() => installer.PreparePlayAsync(root, manifest, token), token);
+                await Task.Run(() => installer.PreparePlayAsync(root, AcquireManifest, token), token);
                 LinuxGameDisplay.Snapshot? before = null;
                 if (OperatingSystem.IsLinux() && monitor is not null)
                 {
@@ -726,7 +725,7 @@ public partial class MainWindow : Window
             try
             {
                 await Task.Run(() => GameDisplay.Prepare(root, monitor, token), token);
-                await Task.Run(() => installer.PreparePlayAsync(root, manifest, token, game =>
+                await Task.Run(() => installer.PreparePlayAsync(root, AcquireManifest, token, game =>
                 {
                     process = Process.Start(GameLaunch.Command(game, requirements.Wine)) ?? throw new IOException("The game could not be started.");
                 }), token);

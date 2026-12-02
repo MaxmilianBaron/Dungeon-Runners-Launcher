@@ -66,6 +66,23 @@ static void invalidate_status(HWND hwnd) {
 static void layout(HWND hwnd);
 static void layout_artwork(const RECT& client);
 static void layout_addon_rows();
+static void set_caption(HWND control,const wchar_t* caption) {
+    wchar_t current[128]{};
+    GetWindowTextW(control,current,static_cast<int>(sizeof current/sizeof current[0]));
+    if(wcscmp(current,caption)!=0)SetWindowTextW(control,caption);
+}
+static void show_control(HWND control,bool visible) {
+    const bool shown=(GetWindowLongW(control,GWL_STYLE)&WS_VISIBLE)!=0;
+    if(shown!=visible)ShowWindow(control,visible?SW_SHOWNA:SW_HIDE);
+}
+static void move_control(HWND control,HWND parent,int x,int y,int width,int height) {
+    RECT current{};
+    if(GetWindowRect(control,&current)) {
+        MapWindowPoints(nullptr,parent,reinterpret_cast<POINT*>(&current),2);
+        if(current.left==x&&current.top==y&&current.right==x+width&&current.bottom==y+height)return;
+    }
+    MoveWindow(control,x,y,width,height,TRUE);
+}
 static void monitor_choices(){
     monitors=game_monitors();std::string saved=selected_monitor();int selected=0;SendMessageW(gameMonitor,CB_RESETCONTENT,0,0);SendMessageW(gameMonitor,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Use game settings"));
     for(size_t i=0;i<monitors.size();i++){
@@ -226,37 +243,33 @@ static void check_updates(Done& result) {
     check(result.checked.addons,[]{return addon_update_version(root);});
     check(result.checked.launcher,[]{return launcher_update_version(root);});
 }
-static void paint_update_state() {
-    SetWindowTextW(update,updates.available()?L"Update \u25CF":L"Update");
-    InvalidateRect(update,nullptr,FALSE);
+static void refresh_update_caption() {
+    set_caption(update,updates.available()?L"Update \u25CF":L"Update");
 }
 static void refresh() {
-    installed=exists(under(root,"DungeonRunners.exe"));SetWindowTextW(primary,installed?L"Play":L"Install game");
+    installed=exists(under(root,"DungeonRunners.exe"));set_caption(primary,installed?L"Play":L"Install game");
     bool graphicsValid=true;
-    try {auto mode=graphics_supported()?graphics_mode(root):GraphicsMode::Standard;SendMessageW(graphicsBackend,CB_SETCURSEL,static_cast<int>(mode),0);SetWindowTextW(graphicsHint,mode==GraphicsMode::Auto?L"Automatically selects graphics for this PC.":mode==GraphicsMode::DgVoodoo?L"Compatibility renderer. Addons and settings are kept.":L"Standard graphics. Updates keep your choice.");}catch(const std::exception& error){graphicsValid=false;status=L"Could not read graphics settings";detail=wide(error.what());}
+    try {auto mode=graphics_supported()?graphics_mode(root):GraphicsMode::Standard;if(SendMessageW(graphicsBackend,CB_GETCURSEL,0,0)!=static_cast<int>(mode))SendMessageW(graphicsBackend,CB_SETCURSEL,static_cast<int>(mode),0);set_caption(graphicsHint,mode==GraphicsMode::Auto?L"Automatically selects graphics for this PC.":mode==GraphicsMode::DgVoodoo?L"Compatibility renderer. Addons and settings are kept.":L"Standard graphics. Updates keep your choice.");}catch(const std::exception& error){graphicsValid=false;status=L"Could not read graphics settings";detail=wide(error.what());}
     EnableWindow(graphicsBackend,!busy&&graphicsValid&&graphics_supported());
-    ShowWindow(graphicsBackend,!addonsOpen&&graphics_supported()?SW_SHOW:SW_HIDE);ShowWindow(graphicsLabel,!addonsOpen&&graphics_supported()?SW_SHOW:SW_HIDE);ShowWindow(graphicsHint,!addonsOpen&&graphics_supported()?SW_SHOW:SW_HIDE);
+    for(HWND item:{graphicsBackend,graphicsLabel,graphicsHint})show_control(item,!addonsOpen&&graphics_supported());
     const bool policy=detail==wide(ApplicationControlHelp);
-    ShowWindow(verifyRepository,policy?SW_SHOW:SW_HIDE);ShowWindow(verifyCommunity,policy?SW_SHOW:SW_HIDE);ShowWindow(mediaHelp,mediaHelpUrl?SW_SHOW:SW_HIDE);
+    show_control(verifyRepository,policy);show_control(verifyCommunity,policy);show_control(mediaHelp,mediaHelpUrl!=nullptr);
     for(auto& row:addonRows) {
         row.installed=addon_installed(root,row.id);
-        SetWindowTextW(row.action,row.installed?L"Uninstall":L"Install");
+        set_caption(row.action,row.installed?L"Uninstall":L"Install");
         EnableWindow(row.action,!busy&&(installed||row.installed));
     }
-    for(HWND item:{primary,update,repair,folder,browse,addons,gameMonitor})EnableWindow(item,!busy);
+    for(HWND item:{primary,update,folder,browse,addons,gameMonitor,createShortcut})EnableWindow(item,!busy);
     EnableWindow(repair,!busy&&installed);
-    ShowWindow(cancel,busy?SW_SHOW:SW_HIDE);
-    ShowWindow(addonClose,addonsOpen?SW_SHOW:SW_HIDE);
+    show_control(cancel,busy);
+    show_control(addonClose,addonsOpen);
     const bool installedRuntime=exists(under(root,"Addons/Runtime/Addons.dll"));
-    ShowWindow(addonInstallAll,addonsOpen?SW_SHOW:SW_HIDE);ShowWindow(addonRemoveAll,addonsOpen&&installedRuntime?SW_SHOW:SW_HIDE);
+    show_control(addonInstallAll,addonsOpen);show_control(addonRemoveAll,addonsOpen&&installedRuntime);
     EnableWindow(addonInstallAll,!busy&&installed);EnableWindow(addonRemoveAll,!busy&&installedRuntime);
-    for(HWND item:{gameMonitor,monitorLabel,folder,browse})ShowWindow(item,addonsOpen?SW_HIDE:SW_SHOW);
-    ShowWindow(addonList,addonsOpen?SW_SHOW:SW_HIDE);
-    ShowWindow(createShortcut,addonsOpen?SW_HIDE:SW_SHOW);
-    ShowWindow(monitorHint,addonsOpen?SW_HIDE:SW_SHOW);
+    for(HWND item:{gameMonitor,monitorLabel,folder,browse,createShortcut,monitorHint})show_control(item,!addonsOpen);
+    show_control(addonList,addonsOpen);
     const bool explicitMonitor=SendMessageW(gameMonitor,CB_GETCURSEL,0,0)>0;
-    SetWindowTextW(monitorHint,explicitMonitor?L"Windowed mode. Fits the game to this monitor.":L"Uses the game's saved display settings.");
-    EnableWindow(createShortcut,!busy);
+    set_caption(monitorHint,explicitMonitor?L"Windowed mode. Fits the game to this monitor.":L"Uses the game's saved display settings.");
     layout(window);
 }
 static DWORD WINAPI work(void* parameter) {
@@ -308,7 +321,7 @@ static void run(int action) {
     if(_wcsicmp(root.c_str(),checkedRoot.c_str())!=0){
         checkedRoot=root;
         updates={};
-        paint_update_state();
+        refresh_update_caption();
     }
     desktopShortcut=SendMessageW(createShortcut,BM_GETCHECK,0,0)==BST_CHECKED;
     EnableWindow(cancel,TRUE);
@@ -336,8 +349,8 @@ static void layout(HWND hwnd) {
     RECT r;GetClientRect(hwnd,&r);int width=logical(r.right),height=logical(r.bottom);
     const int left=std::max(18,width/8),content=width-left*2,extra=guideExtra();
     const int settingsTop=height-settings_space();
-    auto move=[](HWND child,int x,int y,int w,int h){
-        MoveWindow(child,pixels(x),pixels(y),pixels(w),pixels(h),TRUE);
+    auto move=[hwnd](HWND child,int x,int y,int w,int h){
+        move_control(child,hwnd,pixels(x),pixels(y),pixels(w),pixels(h));
     };
     move(folder,left,settingsTop,content-86,28);
     move(browse,left+content-78,settingsTop,78,28);
@@ -470,7 +483,7 @@ static ButtonInk render_button_label(const Path& label,bool disabled,bool primar
     if(right<left)return {};
     return {std::move(image),Rect(left,top,right-left+1,bottom-top+1)};
 }
-static void paint_button(const DRAWITEMSTRUCT& item) {
+static void draw_button(const DRAWITEMSTRUCT& item) {
     using namespace Gdiplus;
     const RECT& rect=item.rcItem;
     const Rect boundary(rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top);
@@ -526,6 +539,24 @@ static void paint_button(const DRAWITEMSTRUCT& item) {
         DeleteObject(ring);
     }
 }
+static void paint_button(const DRAWITEMSTRUCT& item) {
+    const RECT& rect=item.rcItem;
+    const int width=rect.right-rect.left,height=rect.bottom-rect.top;
+    if(width<=0||height<=0)return;
+    const HDC buffer=CreateCompatibleDC(item.hDC);
+    const HBITMAP surface=buffer?CreateCompatibleBitmap(item.hDC,width,height):nullptr;
+    const HGDIOBJ previous=surface?SelectObject(buffer,surface):nullptr;
+    if(previous) {
+        DRAWITEMSTRUCT buffered=item;
+        buffered.hDC=buffer;
+        buffered.rcItem={0,0,width,height};
+        draw_button(buffered);
+        BitBlt(item.hDC,rect.left,rect.top,width,height,buffer,0,0,SRCCOPY);
+        SelectObject(buffer,previous);
+    } else draw_button(item);
+    if(surface)DeleteObject(surface);
+    if(buffer)DeleteDC(buffer);
+}
 static void paint_addon_scrollbar(HWND hwnd,HDC dc) {
     SCROLLBARINFO bar{sizeof bar};
     RECT windowBounds{};
@@ -561,8 +592,8 @@ static void scroll_addon_rows(int position) {
     const int buttonWidth=pixels(90),buttonHeight=pixels(30);
     const int buttonX=visible.right-buttonWidth-pixels(12);
     for(const auto& row:addonRows)
-        MoveWindow(row.action,buttonX,row.top-addonScroll+(row.height-buttonHeight)/2,
-            buttonWidth,buttonHeight,TRUE);
+        move_control(row.action,addonList,buttonX,row.top-addonScroll+(row.height-buttonHeight)/2,
+            buttonWidth,buttonHeight);
     InvalidateRect(addonList,nullptr,FALSE);
     if(IsWindowVisible(addonList))redraw_addon_scrollbar(addonList);
 }
@@ -889,7 +920,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
             if(folder&&reinterpret_cast<HWND>(lp)==folder&&HIWORD(wp)==EN_CHANGE) {
                 checkedRoot.clear();
                 updates={};
-                paint_update_state();
+                refresh_update_caption();
                 return 0;
             }
             if(LOWORD(wp)==22&&HIWORD(wp)==BN_CLICKED){run(7);return 0;}
@@ -921,7 +952,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
             if(done->checked.game)updates.game=std::move(done->checked.game);
             if(done->checked.addons)updates.addons=std::move(done->checked.addons);
             if(done->checked.launcher)updates.launcher=std::move(done->checked.launcher);
-            paint_update_state();
+            refresh_update_caption();
             busy=false;
             mediaHelpUrl=done->mediaUrl;
             status=done->mediaTitle?wide(done->mediaTitle):done->error.empty()?L"Ready":

@@ -17,11 +17,11 @@ function Get-Pinned([string]$Url, [string]$Name, [string]$Hash) {
     if ((Get-FileHash -LiteralPath $path).Hash -ne $Hash) { throw "Dependency verification failed: $Name" }
     return $path
 }
-$mbed = Get-Pinned 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2' 'mbedtls.tar.bz2' 'a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6'
+$mbed = Get-Pinned 'https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2' 'mbedtls-3.6.8.tar.bz2' 'bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b'
 $miniz = Get-Pinned 'https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip' 'miniz.zip' 'f0446d863f9c19926ad9483c523fdc42e42b8d4a6a431d27e09d49c79a140d9a'
 $roots = Join-Path $projectRoot 'src/Client.Windows/cacert.pem'
 if ((Get-FileHash -LiteralPath $roots).Hash -ne 'a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505') { throw 'Bundled certificate verification failed.' }
-if (-not (Test-Path -LiteralPath (Join-Path $stage 'mbedtls-3.6.7'))) {
+if (-not (Test-Path -LiteralPath (Join-Path $stage 'mbedtls-3.6.8'))) {
     Write-Output 'Extracting Mbed TLS.'
     & python -m tarfile -e $mbed $stage
     if ($LASTEXITCODE -ne 0) { throw 'TLS dependency extraction failed.' }
@@ -50,8 +50,8 @@ $noticeText = @(
     'AardvarkLauncher and AardvarkManifest (MIT)'
     (Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'LICENSE'))
     (Get-Content -Raw -LiteralPath (Join-Path $projectRoot 'NOTICE.txt'))
-    'Mbed TLS 3.6.7 (Apache-2.0)'
-    (Get-Content -Raw -LiteralPath (Join-Path $stage 'mbedtls-3.6.7/LICENSE'))
+    'Mbed TLS 3.6.8 (Apache-2.0)'
+    (Get-Content -Raw -LiteralPath (Join-Path $stage 'mbedtls-3.6.8/LICENSE'))
     'miniz 3.1.2 (MIT)'
     (Get-Content -Raw -LiteralPath (Join-Path $stage 'miniz/LICENSE'))
     'Mozilla CA certificate bundle (MPL-2.0)'
@@ -73,6 +73,7 @@ $resources = @(
     (Resource-Line 103 'RCDATA' $notices)
     (Resource-Line 105 'RCDATA' $identity)
     (Resource-Line 106 'RCDATA' (Join-Path $projectRoot 'src/Client.Core/addon-catalog.json'))
+    (Resource-Line 107 'RCDATA' (Join-Path $projectRoot 'src/Client.Core/directx-components.json'))
     (Resource-Line 201 'RCDATA' (Join-Path $projectRoot 'src/Client.Launcher/Assets/AdBackground.png'))
     (Resource-Line 203 'RCDATA' (Join-Path $projectRoot 'src/Client.Launcher/Assets/AdFrame_DRLogo.png'))
     (Resource-Line 204 'RCDATA' (Join-Path $source 'Fonts/SourceSerif4-Regular.ttf'))

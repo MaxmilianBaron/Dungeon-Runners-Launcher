@@ -57,7 +57,7 @@ std::string string(const Bytes& value);
 std::string hex(const unsigned char* data, size_t size);
 std::string hash(const void* data, size_t size);
 std::string hash(const Bytes& data);
-std::string file_hash(const Path& path);
+std::string file_hash(const Path& path, bool cancellable = false);
 bool valid_hash(const std::string& value);
 Bytes resource(int id);
 Json parse(const Bytes& data);

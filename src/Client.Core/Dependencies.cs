@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace DungeonRunners.Client;
 
@@ -13,6 +15,13 @@ public static class Dependencies
     public static readonly ClientPackage MacWine = new("Wine runtime", "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-osx64.tar.xz", 185303032, "b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388", Array.Empty<ClientFile>());
     public static readonly ClientPackage GStreamer = new("GStreamer runtime", "https://gstreamer.freedesktop.org/data/pkg/osx/1.28.6/gstreamer-1.0-1.28.6-universal.pkg", 153477832, "a8eb366c59b7e9e5dc049848fed6bcd203a8878aa7517c051639fda78797c6ad", Array.Empty<ClientFile>());
     private static readonly string[] DirectXLibraries = { "d3dx9_31.dll", "d3dx9_40.dll" };
+    private static readonly Lazy<Dictionary<string, string>> DirectXComponents = new(() =>
+    {
+        using var resource = typeof(Dependencies).Assembly.GetManifestResourceStream("directx-components.json")
+            ?? throw new InvalidDataException("The DirectX component manifest is missing.");
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(resource)
+            ?? throw new InvalidDataException("The DirectX component manifest is invalid.");
+    });
 
     public static Uri ValidateUrl(string value)
     {
@@ -171,7 +180,7 @@ public static class Dependencies
 
     public static string PrepareDirectXSetup(string extracted)
     {
-        var files = new[] { "DXSETUP.exe", "DSETUP.dll", "dsetup32.dll", "dxupdate.cab", "OCT2006_d3dx9_31_x86.cab", "Nov2008_d3dx9_40_x86.cab" };
+        var files = DirectXComponents.Value.Keys;
         var root = SafeFiles.Root(extracted);
         foreach (var name in files)
             if (new FileInfo(SafeFiles.Under(root, name)) is not { Exists: true, Length: > 0 })
@@ -186,12 +195,18 @@ public static class Dependencies
     {
         var cache = SafeFiles.Under(root, ".dr-client/runtime-downloads");
         var archive = await downloads.VerifiedFileAsync(DirectX, cache, progress, token, ValidateUrl);
-        var stage = SafeFiles.Under(root, ".dr-client/directx-" + Guid.NewGuid().ToString("N"));
+        var workspace = wine is null && OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dungeon Runners Launcher")
+            : SafeFiles.Under(root, ".dr-client");
+        var stage = SafeFiles.Under(workspace, "directx-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stage);
         try
         {
             var extractor = SafeFiles.Under(stage, "runtime.exe");
             File.Copy(archive, extractor);
+            using var pinnedArchive = new FileStream(extractor, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!Convert.ToHexString(await SHA256.HashDataAsync(pinnedArchive, token)).Equals(DirectX.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("DirectX extraction source failed verification.");
             var unpack = SafeFiles.Under(stage, "setup");
             Directory.CreateDirectory(unpack);
             progress?.Report(new("Installing requirements", "Installing Microsoft DirectX runtime libraries…"));
@@ -199,11 +214,24 @@ public static class Dependencies
             if (wine is null) await run(Command(extractor, "/Q", "/T:" + unpack), CancellationToken.None);
             else await run(WineCommand(root, wine, extractor, "/Q", "/T:Z:" + unpack.Replace('/', '\\')), CancellationToken.None);
             var setup = PrepareDirectXSetup(unpack);
-            var command = wine is null ? new ProcessStartInfo(setup) { UseShellExecute = true, Verb = "runas", Arguments = "/silent" } : WineCommand(root, wine, setup, "/silent");
-            command.WorkingDirectory = Path.GetDirectoryName(setup)!;
-            await run(command, CancellationToken.None);
+            var setupDirectory = Path.GetDirectoryName(setup)!;
+            var pinned = new List<FileStream>();
+            try
+            {
+                foreach (var (name, expected) in DirectXComponents.Value)
+                {
+                    var component = new FileStream(SafeFiles.Under(setupDirectory, name), FileMode.Open, FileAccess.Read, FileShare.Read);
+                    pinned.Add(component);
+                    if (!Convert.ToHexString(await SHA256.HashDataAsync(component)).Equals(expected, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("A DirectX setup component failed verification: " + name);
+                }
+                var command = wine is null ? new ProcessStartInfo(setup) { UseShellExecute = true, Verb = "runas", Arguments = "/silent" } : WineCommand(root, wine, setup, "/silent");
+                command.WorkingDirectory = setupDirectory;
+                await run(command, CancellationToken.None);
+            }
+            finally { foreach (var component in pinned) component.Dispose(); }
         }
-        finally { SafeFiles.DeleteOwnedTree(root, stage); }
+        finally { SafeFiles.DeleteOwnedTree(workspace, stage); }
     }
 
     private static async Task EnsureRosettaAsync(string root, IProgress<ProgressInfo>? progress, Action committing, CancellationToken token, Func<ProcessStartInfo, CancellationToken, Task> run)

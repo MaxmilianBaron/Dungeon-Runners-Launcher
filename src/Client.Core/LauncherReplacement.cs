@@ -13,6 +13,7 @@ public static class LauncherReplacement
     private static string Target(string root) => SafeFiles.Under(root, ExecutableName);
     private static string Marker(string root) => SafeFiles.Under(root, ".dr-client/launcher.sha256");
     private static string Result(string root) => SafeFiles.Under(root, ".dr-client/launcher-update-result.json");
+    private static string Pending(string root) => SafeFiles.Under(root, ".dr-client/launcher-replacement.json");
 
     public static long ProcessStamp(Process process)
     {
@@ -28,6 +29,7 @@ public static class LauncherReplacement
     {
         var root = SafeFiles.Root(directory);
         using var installLock = Installer.Lock(root);
+        await RecoverLockedAsync(root, token);
         SafeFiles.NoLinks(candidate);
         if (!Catalog.IsHash(hash) || await Catalog.HashAsync(candidate, token) != hash) throw new IOException("The launcher update failed verification.");
         LauncherExecutable.ValidateReplacement(candidate);
@@ -77,14 +79,19 @@ public static class LauncherReplacement
         SafeFiles.NoLinks(path);
         if (new FileInfo(path).Length > 8192) throw new InvalidDataException("Launcher update plan is too large.");
         var plan = JsonSerializer.Deserialize<LauncherReplacementPlan>(File.ReadAllBytes(path), Catalog.Json) ?? throw new InvalidDataException("Missing launcher update plan.");
+        var stage = Stage(plan);
+        if (!Path.GetFullPath(path).Equals(SafeFiles.Under(stage, "plan.json"), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new InvalidDataException("The launcher update plan is outside its staging folder.");
+        return (plan, stage);
+    }
+
+    private static string Stage(LauncherReplacementPlan plan)
+    {
         var root = SafeFiles.Root(plan.Root);
         if (plan.Directory is null || !plan.Directory.StartsWith("launcher-update-", StringComparison.Ordinal) || !Guid.TryParseExact(plan.Directory[16..], "N", out _)
             || !Catalog.IsHash(plan.PreviousHash) || !Catalog.IsHash(plan.NewHash) || plan.ParentId <= 0 || plan.ParentStart <= 0)
             throw new InvalidDataException("Invalid launcher update plan.");
-        var stage = SafeFiles.Under(root, ".dr-client/" + plan.Directory);
-        if (!Path.GetFullPath(path).Equals(SafeFiles.Under(stage, "plan.json"), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            throw new InvalidDataException("The launcher update plan is outside its staging folder.");
-        return (plan, stage);
+        return SafeFiles.Under(root, ".dr-client/" + plan.Directory);
     }
 
     public static async Task<int> CompleteAsync(string planPath)
@@ -139,8 +146,9 @@ public static class LauncherReplacement
     public static async Task ApplyAsync(LauncherReplacementPlan plan, string stage, Action<string> launch)
     {
         var root = SafeFiles.Root(plan.Root);
-        if (stage != SafeFiles.Under(root, ".dr-client/" + plan.Directory)) throw new IOException("Invalid launcher staging folder.");
+        if (stage != Stage(plan)) throw new IOException("Invalid launcher staging folder.");
         using var installLock = Installer.Lock(root);
+        await RecoverLockedAsync(root, CancellationToken.None);
         var previous = await OwnedHashAsync(root, CancellationToken.None);
         if (previous != plan.PreviousHash) throw new IOException("The installed launcher changed. It was preserved.");
         var source = SafeFiles.Under(stage, ExecutableName);
@@ -148,10 +156,12 @@ public static class LauncherReplacement
         var target = Target(root);
         var backup = SafeFiles.Under(stage, "previous");
         File.Copy(target, backup, false);
+        if (await Catalog.HashAsync(backup) != previous) throw new IOException("The launcher backup failed verification.");
+        var journal = Pending(root);
+        SafeFiles.WriteAtomic(journal, JsonSerializer.SerializeToUtf8Bytes(plan, Catalog.Json));
         try
         {
-            SafeFiles.WriteAtomic(target, await File.ReadAllBytesAsync(source));
-            MakeExecutable(target);
+            SafeFiles.WriteAtomic(target, await File.ReadAllBytesAsync(source), SafeFiles.ExecutableMode);
             if (await Catalog.HashAsync(target) != plan.NewHash) throw new IOException("The installed launcher failed verification.");
             SafeFiles.WriteAtomic(Marker(root), Encoding.ASCII.GetBytes(plan.NewHash));
             SafeFiles.WriteAtomic(Result(root), JsonSerializer.SerializeToUtf8Bytes(new LauncherUpdateResult(true, "Launcher updated successfully."), Catalog.Json));
@@ -161,13 +171,46 @@ public static class LauncherReplacement
         {
             if (await Catalog.HashAsync(target) == plan.NewHash)
             {
-                SafeFiles.WriteAtomic(target, await File.ReadAllBytesAsync(backup));
-                MakeExecutable(target);
+                SafeFiles.WriteAtomic(target, await File.ReadAllBytesAsync(backup), SafeFiles.ExecutableMode);
                 SafeFiles.WriteAtomic(Marker(root), Encoding.ASCII.GetBytes(previous));
             }
-            SafeFiles.WriteAtomic(Result(root), JsonSerializer.SerializeToUtf8Bytes(new LauncherUpdateResult(false, "The previous launcher was restored."), Catalog.Json));
+            await RecoverLockedAsync(root, CancellationToken.None);
             throw;
         }
+        File.Delete(journal);
+    }
+
+    public static async Task RecoverAsync(string directory)
+    {
+        var root = SafeFiles.Root(directory);
+        if (!File.Exists(Pending(root))) return;
+        using var installLock = Installer.Lock(root);
+        await RecoverLockedAsync(root, CancellationToken.None);
+    }
+
+    private static async Task RecoverLockedAsync(string root, CancellationToken token)
+    {
+        var journal = Pending(root);
+        if (!File.Exists(journal)) return;
+        if (new FileInfo(journal).Length > 8192) throw new IOException("Invalid launcher replacement journal.");
+        var plan = JsonSerializer.Deserialize<LauncherReplacementPlan>(File.ReadAllBytes(journal), Catalog.Json)
+            ?? throw new IOException("Missing launcher replacement journal.");
+        var expectedRoot = SafeFiles.Root(plan.Root);
+        if (!string.Equals(root, expectedRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new IOException("The launcher replacement belongs to a different installation.");
+        var backup = SafeFiles.Under(Stage(plan), "previous");
+        var marker = Marker(root);
+        var target = Target(root);
+        var saved = new FileInfo(marker) is { Exists: true, Length: 64 } ? File.ReadAllText(marker) : "";
+        var installed = await Catalog.HashAsync(target, token);
+        if ((installed != plan.PreviousHash && installed != plan.NewHash) ||
+            (saved != plan.PreviousHash && saved != plan.NewHash) || await Catalog.HashAsync(backup, token) != plan.PreviousHash)
+            throw new IOException("Launcher replacement files changed during recovery. The backup was preserved.");
+        if (saved != installed) SafeFiles.WriteAtomic(marker, Encoding.ASCII.GetBytes(installed));
+        var updated = installed == plan.NewHash;
+        var result = new LauncherUpdateResult(updated, updated ? "The interrupted launcher update was completed." : "The previous launcher was preserved.");
+        SafeFiles.WriteAtomic(Result(root), JsonSerializer.SerializeToUtf8Bytes(result, Catalog.Json));
+        File.Delete(journal);
     }
 
     public static LauncherUpdateResult? ReadResult(string root)
@@ -191,6 +234,6 @@ public static class LauncherReplacement
 
     private static void MakeExecutable(string path)
     {
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, SafeFiles.ExecutableMode);
     }
 }
