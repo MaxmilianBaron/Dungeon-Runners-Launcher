@@ -22,7 +22,7 @@ static void recover_launcher_locked(const Path& root) {
     if(saved!=installed)atomic_write(marker,bytes(installed));
     const bool updated=installed==after;
     const Json result={{"success",updated},{"message",updated?"The interrupted launcher update was completed.":"The previous launcher was preserved."}};
-    atomic_write(under(root,".dr-client/launcher-update-result.json"),bytes(result.dump()));
+    atomic_write(under(root,".dr-client/launcher-update-result.json"),json_bytes(result));
     require(DeleteFileW(journal.c_str())!=0,"Cannot clear the completed launcher replacement journal.");
 }
 static void recover_launcher(const Path& root) {
@@ -46,10 +46,10 @@ int update_worker(const Path& path) {
             require(file_hash(target)==before&&string(read(marker,128))==before,"The installed launcher changed. It was preserved.");
             require(!exists(backup)&&CopyFileW(target.c_str(),backup.c_str(),TRUE)&&file_hash(backup)==before,"Cannot back up the launcher.");
             const Path journal=under(root,pending_replacement);
-            atomic_write(journal,bytes(plan.dump()));
+            atomic_write(journal,json_bytes(plan));
             try {
                 atomic_write(target,read(self(),268435456));require(file_hash(target)==after,"Updated launcher verification failed.");atomic_write(marker,bytes(after));
-                atomic_write(under(root,".dr-client/launcher-update-result.json"),bytes(Json({{"success",true},{"message","Launcher updated successfully."}}).dump()));
+                atomic_write(under(root,".dr-client/launcher-update-result.json"),json_bytes(Json({{"success",true},{"message","Launcher updated successfully."}})));
                 start(target,{},root,false);
             } catch(...) {
                 if(exists(target)&&file_hash(target)==after){atomic_write(target,read(backup,268435456));atomic_write(marker,bytes(before));}
@@ -58,7 +58,7 @@ int update_worker(const Path& path) {
             require(DeleteFileW(journal.c_str())!=0,"Cannot clear the completed launcher replacement journal.");
         } catch(...) {CloseHandle(lock);throw;}CloseHandle(lock);return 0;
     } catch(const std::exception& e) {
-        try { Json plan=parse(read(path,8192));Path root=absolute(wide(plan.at("root")));stage_path(plan);atomic_write(under(root,".dr-client/launcher-update-result.json"),bytes(Json({{"success",false},{"message",std::string("Launcher update failed. ")+e.what()}}).dump())); }catch(...){}
+        try { Json plan=parse(read(path,8192));Path root=absolute(wide(plan.at("root")));stage_path(plan);atomic_write(under(root,".dr-client/launcher-update-result.json"),json_bytes(Json({{"success",false},{"message",std::string("Launcher update failed. ")+e.what()}}))); }catch(...){}
         return 1;
     }
 }
@@ -108,7 +108,7 @@ bool update_launcher(const Path& root,const Progress& progress) {
         FreeLibrary(candidate);
     }
     require(universal,"The published launcher is incompatible with this updater.");
-    Json plan={{"root",utf8(root)},{"directory",name},{"previousHash",file_hash(target)},{"newHash",sha},{"parentId",GetCurrentProcessId()},{"parentStart",process_stamp(GetCurrentProcess())}};Path plan_path=under(stage,"plan.json");atomic_write(plan_path,bytes(plan.dump()));
+    Json plan={{"root",utf8(root)},{"directory",name},{"previousHash",file_hash(target)},{"newHash",sha},{"parentId",GetCurrentProcessId()},{"parentStart",process_stamp(GetCurrentProcess())}};Path plan_path=under(stage,"plan.json");atomic_write(plan_path,json_bytes(plan));
     start(helper,{L"--apply-launcher-update",plan_path},stage,false);
     for(int i=0;i<150;i++){if(exists(under(stage,"ready")))return true;Sleep(100);}atomic_write(under(stage,"cancelled"),{});throw std::runtime_error("The update could not start. Your installed launcher was preserved.");
 }
@@ -117,7 +117,7 @@ int dispatch(const std::vector<Path>& args) {
         return legacy_ui(true,absolute(args[1]),args.size()==3?absolute(args[2]):Path{});
     if(args.size()==3&&args[0]==L"--verify-addons"){verify_addon_package(game_root(args[1]),args[2]);return 0;}
     if(args.size()==2&&args[0]==L"--apply-launcher-update")return update_worker(args[1]);
-    if(args.size()==2&&args[0]==L"--verify-feed") { Json data=manifest(download(feed,131072));write(args[1],bytes(Json({{"version",data.at("version")},{"signatureVerified",true},{"tlsMinimum","1.2"},{"packages",data.at("packages").size()}}).dump(2)));return 0; }
+    if(args.size()==2&&args[0]==L"--verify-feed") { Json data=manifest(download(feed,131072));write(args[1],json_bytes(Json({{"version",data.at("version")},{"signatureVerified",true},{"tlsMinimum","1.2"},{"packages",data.at("packages").size()}}),2));return 0; }
     if(args.size()==2&&args[0]==L"--licenses") {write(args[1],resource(103));return 0;}
     if (args.size() == 2 && args[0] == L"--detect") {
         OSVERSIONINFOW os{};
@@ -127,7 +127,7 @@ int dispatch(const std::vector<Path>& args) {
         GetNativeSystemInfo(&system);
         Json details = {{"windowsMajor",os.dwMajorVersion},{"windowsMinor",os.dwMinorVersion},
             {"windowsBuild",os.dwBuildNumber},{"architecture",system.wProcessorArchitecture},{"mode","native"}};
-        write(args[1], bytes(details.dump(2)));
+        write(args[1], json_bytes(details,2));
         return 0;
     }
     return legacy_ui(std::find(args.begin(), args.end(), L"--smoke-test") != args.end());
@@ -139,9 +139,9 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,LPWSTR,int) {
     WSADATA winsock{};if(WSAStartup(MAKEWORD(2,2),&winsock)!=0)return 1;
     int count=0;LPWSTR* raw=CommandLineToArgvW(GetCommandLineW(),&count);std::vector<dr::Path> args;for(int i=1;i<count;i++)args.push_back(raw[i]);LocalFree(raw);
     int result=1;try{result=dr::dispatch(args);}catch(const std::exception& error){
-        if(args.size()==2&&(args[0]==L"--self-test"||args[0]==L"--verify-feed"||args[0]==L"--detect"||args[0]==L"--test-https")) {try{dr::write(args[1],dr::bytes(dr::Json({{"error",error.what()}}).dump(2)));}catch(...){}}
-        else if(args.size()==3&&args[0]==L"--verify-addons") {try{dr::write(args[2],dr::bytes(dr::Json({{"error",error.what()}}).dump(2)));}catch(...){}}
-        else if((args.size()==2||args.size()==3)&&args[0]==L"--preview-ui") {try{dr::folders(dr::absolute(args[1]));dr::write(dr::under(dr::absolute(args[1]),"error.json"),dr::bytes(dr::Json({{"error",error.what()}}).dump(2)));}catch(...){}}
+        if(args.size()==2&&(args[0]==L"--self-test"||args[0]==L"--verify-feed"||args[0]==L"--detect"||args[0]==L"--test-https")) {try{dr::write(args[1],dr::json_bytes(dr::Json({{"error",error.what()}}),2));}catch(...){}}
+        else if(args.size()==3&&args[0]==L"--verify-addons") {try{dr::write(args[2],dr::json_bytes(dr::Json({{"error",error.what()}}),2));}catch(...){}}
+        else if((args.size()==2||args.size()==3)&&args[0]==L"--preview-ui") {try{dr::folders(dr::absolute(args[1]));dr::write(dr::under(dr::absolute(args[1]),"error.json"),dr::json_bytes(dr::Json({{"error",error.what()}}),2));}catch(...){}}
         else MessageBoxW(nullptr,dr::wide(error.what()).c_str(),L"Dungeon Runners Launcher",MB_OK|MB_ICONERROR);
     }WSACleanup();return result;
 }

@@ -27,6 +27,7 @@ class Value {
 public:
     using Array = std::vector<Value>;
     using Object = std::map<std::string, Value, std::less<>>;
+    static constexpr std::size_t default_maximum_depth = 128;
 
     Value() noexcept = default;
     Value(std::nullptr_t) noexcept {}
@@ -42,8 +43,9 @@ public:
     Value(T value) : data_(static_cast<std::conditional_t<std::is_signed_v<T>, std::int64_t, std::uint64_t>>(value)) {}
 
     static Value array(std::initializer_list<Value> values = {}) { return Array(values); }
-    static Value parse(std::string_view text, std::size_t maximum_depth = 128);
+    static Value parse(std::string_view text, std::size_t maximum_depth = default_maximum_depth);
     std::string dump(int indent = -1) const;
+    std::string dump(int indent, std::size_t maximum_depth) const;
 
     bool is_null() const noexcept { return std::holds_alternative<std::nullptr_t>(data_); }
     bool is_array() const noexcept { return std::holds_alternative<Array>(data_); }
@@ -98,7 +100,7 @@ public:
 private:
     using Data = std::variant<std::nullptr_t, bool, std::int64_t, std::uint64_t, double, std::string, Array, Object>;
     Data data_{nullptr};
-    void write(std::string& output, int indent, std::size_t depth) const;
+    void write(std::string& output, int indent, std::size_t depth, std::size_t maximum_depth) const;
 };
 
 }

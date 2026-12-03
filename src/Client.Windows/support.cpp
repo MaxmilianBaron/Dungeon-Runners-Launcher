@@ -130,9 +130,13 @@ std::string file_hash(const Path& path, bool cancellable) {
     require(mbedtls_sha256_finish(&ctx, digest) == 0, "SHA-256 failed."); mbedtls_sha256_free(&ctx); return hex(digest, 32);
 }
 Bytes resource(int id) { auto r=FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA); require(r != nullptr, "Installer component is missing."); auto h=LoadResource(nullptr,r); auto p=static_cast<unsigned char*>(LockResource(h)); require(p != nullptr, "Cannot read installer component."); return Bytes(p,p+SizeofResource(nullptr,r)); }
+static constexpr std::size_t json_depth_limit = 32;
 Json parse(const Bytes& data) {
-    if (data.empty()) return Json::parse({}, 32);
-    return Json::parse(std::string_view(reinterpret_cast<const char*>(data.data()), data.size()), 32);
+    if (data.empty()) return Json::parse({}, json_depth_limit);
+    return Json::parse(std::string_view(reinterpret_cast<const char*>(data.data()), data.size()), json_depth_limit);
+}
+Bytes json_bytes(const Json& value, int indent) {
+    return bytes(value.dump(indent, json_depth_limit));
 }
 Path local_data() { wchar_t path[MAX_PATH]; require(SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA | CSIDL_FLAG_CREATE, nullptr, SHGFP_TYPE_CURRENT, path)), "Cannot locate application data."); return path; }
 Path quote(const Path& value) {

@@ -159,12 +159,12 @@ void install(const Path& root,const Bytes& signed_bytes,const Progress& progress
                 {"previousHash",had_manifest?Json(hash(previous_manifest)):Json(nullptr)},
                 {"newHash",hash(signed_bytes)}});
         }
-        check_cancelled();game_closed(); Json journal={{"committed",false},{"files",entries}}; atomic_write(under(tx,"journal.json"),bytes(journal.dump())); if(progress)progress("Installing",0,0);
+        check_cancelled();game_closed(); Json journal={{"committed",false},{"files",entries}}; atomic_write(under(tx,"journal.json"),json_bytes(journal)); if(progress)progress("Installing",0,0);
         for(const auto& item:entries) { std::string name=item.at("path"); Path target=under(root,name),backup=under(tx,"previous/"+name),source=under(tx,"new/"+name); folders(directory(target));folders(directory(backup));
             if(item.at("existed").get<bool>()) { require(file_hash(target)==item.at("previousHash"),"A game file changed during update.");require(MoveFileW(target.c_str(),backup.c_str())!=0,"Cannot back up game file."); } else require(!exists(target),"A file appeared during update.");
             require(MoveFileW(source.c_str(),target.c_str())!=0,"Cannot install game file.");
         }
-        runtime_folders(root);journal["committed"]=true;atomic_write(under(tx,"journal.json"),bytes(journal.dump()));remove_tree(tx);
+        runtime_folders(root);journal["committed"]=true;atomic_write(under(tx,"journal.json"),json_bytes(journal));remove_tree(tx);
     } catch(...) { recover(root);throw; }
 }
 void entry_points(const Path& root, bool desktop_shortcut) {

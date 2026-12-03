@@ -90,13 +90,13 @@ void apply_graphics(const Path& root,GraphicsPlan plan,const GraphicsGuard& guar
         if(!before.is_null()){auto original=read(under(root,item.first),graphics_limit);require(hash(original)==before,"A graphics file changed before installation.");atomic_write(under(backup,item.first),original);}
     }
     check_cancelled();guard();for(const auto& entry:entries)require(graphics_hash(root,entry.at("path"))==entry.at("before"),"A graphics file changed before installation.");
-    auto path=under(root,graphics_journal);require(!exists(path),"Recover the interrupted graphics operation first.");Json journal={{"id",id},{"committed",false},{"files",entries}};atomic_write(path,bytes(journal.dump()));
+    auto path=under(root,graphics_journal);require(!exists(path),"Recover the interrupted graphics operation first.");Json journal={{"id",id},{"committed",false},{"files",entries}};atomic_write(path,json_bytes(journal));
     try{
         if(checkpoint)checkpoint("journal");
         for(const auto& entry:entries){check_cancelled();guard();std::string name=entry.at("path");require(graphics_hash(root,name)==entry.at("before"),"A graphics file changed during installation.");if(progress)progress("Changing graphics",0,0);
             const auto& data=files.at(name);if(data.empty())require(DeleteFileW(under(root,name).c_str())!=0,"Cannot remove graphics library.");else atomic_write(under(root,name),data);if(checkpoint)checkpoint("write:"+name);
         }
-        check_cancelled();if(checkpoint)checkpoint("commit");journal["committed"]=true;atomic_write(path,bytes(journal.dump()));recover_graphics_transaction(root);
+        check_cancelled();if(checkpoint)checkpoint("commit");journal["committed"]=true;atomic_write(path,json_bytes(journal));recover_graphics_transaction(root);
     }catch(...){recover_graphics_transaction(root);throw;}
 }
 GraphicsPlan graphics_changes(const Path& root,GraphicsMode mode,bool enabled,const Bytes& wrapper){
@@ -124,7 +124,7 @@ GraphicsPlan graphics_changes(const Path& root,GraphicsMode mode,bool enabled,co
         if(!addons&&previous==wrapper_hash)changes["d3d9.previous.dll"]=Bytes{};
         original=nullptr;
     }
-    changes[graphics_state]=bytes(Json({{"schema",1},{"mode",mode==GraphicsMode::Auto?"auto":mode==GraphicsMode::DgVoodoo?"dgVoodoo":"standard"},{"originalHash",original}}).dump());
+    changes[graphics_state]=json_bytes(Json({{"schema",1},{"mode",mode==GraphicsMode::Auto?"auto":mode==GraphicsMode::DgVoodoo?"dgVoodoo":"standard"},{"originalHash",original}}));
     for(const auto& observed:plan.before)require(graphics_hash(root,observed.first)==observed.second,"Graphics files changed while preparing the operation. No graphics files were replaced.");return plan;
 }
 }

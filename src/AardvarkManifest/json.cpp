@@ -10,6 +10,12 @@ namespace aardvark::manifest {
 namespace {
 
 using CodePoint = std::uint32_t;
+constexpr std::size_t maximum_supported_depth = 512;
+
+void validate_depth_limit(std::size_t maximum_depth) {
+    if (maximum_depth > maximum_supported_depth)
+        throw std::invalid_argument("JSON depth limit cannot exceed 512.");
+}
 
 void append_utf8(std::string& output, CodePoint value) {
     if (value <= 0x7f) {
@@ -202,23 +208,23 @@ private:
     }
 
     Value value(std::size_t depth) {
-        if (depth > maximum_depth_) fail("JSON nesting is too deep");
         space();
-        switch (peek()) {
+        const char token = peek();
+        if (depth >= maximum_depth_ && (token == '[' || token == '{'))
+            fail("JSON nesting is too deep");
+        switch (token) {
         case 'n': literal("null"); return nullptr;
         case 'f': literal("false"); return false;
         case 't': literal("true"); return true;
         case '"': return string();
         case '[':
-            if (depth == maximum_depth_) fail("JSON nesting is too deep");
             ++offset_;
             return array(depth);
         case '{':
-            if (depth == maximum_depth_) fail("JSON nesting is too deep");
             ++offset_;
             return object(depth);
         default:
-            if (peek() == '-' || digit(peek())) return number();
+            if (token == '-' || digit(token)) return number();
             fail("Expected a JSON value");
         }
     }
@@ -266,7 +272,7 @@ Value::Value(std::initializer_list<std::pair<std::string, Value>> entries) : dat
 }
 
 Value Value::parse(std::string_view text, std::size_t maximum_depth) {
-    if (maximum_depth > 512) throw std::invalid_argument("JSON depth limit cannot exceed 512.");
+    validate_depth_limit(maximum_depth);
     return Reader(text, maximum_depth).document();
 }
 
@@ -305,14 +311,15 @@ bool operator==(const Value& left, const Value& right) {
     return left.data_ == right.data_;
 }
 
-void Value::write(std::string& output, int indent, std::size_t depth) const {
-    if (depth > 512) throw std::runtime_error("JSON nesting is too deep.");
+void Value::write(std::string& output, int indent, std::size_t depth, std::size_t maximum_depth) const {
+    if (depth >= maximum_depth && (is_array() || is_object()))
+        throw std::runtime_error("JSON nesting is too deep.");
     if (const auto* array = std::get_if<Array>(&data_)) {
         output += '[';
         for (std::size_t index = 0; index < array->size(); ++index) {
             if (index) output += ',';
             newline(output, indent, depth + 1);
-            (*array)[index].write(output, indent, depth + 1);
+            (*array)[index].write(output, indent, depth + 1, maximum_depth);
         }
         if (!array->empty()) newline(output, indent, depth);
         output += ']';
@@ -326,7 +333,7 @@ void Value::write(std::string& output, int indent, std::size_t depth) const {
             quote(output, entry.first);
             output += ':';
             if (indent >= 0) output += ' ';
-            entry.second.write(output, indent, depth + 1);
+            entry.second.write(output, indent, depth + 1, maximum_depth);
         }
         if (!object->empty()) newline(output, indent, depth);
         output += '}';
@@ -352,9 +359,14 @@ void Value::write(std::string& output, int indent, std::size_t depth) const {
 }
 
 std::string Value::dump(int indent) const {
+    return dump(indent, default_maximum_depth);
+}
+
+std::string Value::dump(int indent, std::size_t maximum_depth) const {
     if (indent < -1 || indent > 16) throw std::invalid_argument("Unsupported JSON indentation.");
+    validate_depth_limit(maximum_depth);
     std::string output;
-    write(output, indent, 0);
+    write(output, indent, 0, maximum_depth);
     return output;
 }
 

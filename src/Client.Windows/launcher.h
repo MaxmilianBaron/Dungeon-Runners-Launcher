@@ -61,6 +61,7 @@ std::string file_hash(const Path& path, bool cancellable = false);
 bool valid_hash(const std::string& value);
 Bytes resource(int id);
 Json parse(const Bytes& data);
+Bytes json_bytes(const Json& value, int indent = -1);
 Path local_data();
 std::wstring quote(const Path& argument);
 DWORD start(const Path& executable, const std::vector<Path>& args, const Path& cwd, bool wait, bool elevate = false);

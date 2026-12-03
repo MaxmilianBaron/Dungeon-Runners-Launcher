@@ -168,7 +168,7 @@ void ensure_arm_emulation(const Path& root, const Progress& progress) {
             hex(reinterpret_cast<const unsigned char*>(&transaction), sizeof transaction) + ".json");
         const Json info = {{"schema",1},{"executable",utf8(path)},{"previous",previous ? Json(utf8(*previous)) : Json(nullptr)},
             {"applied",utf8(applied)}};
-        const auto data = bytes(info.dump());
+        const auto data = json_bytes(info);
         folders(directory(backup));
         atomic_write(backup, data);
         require(read(backup, data.size()) == data, "Compatibility backup verification failed.");

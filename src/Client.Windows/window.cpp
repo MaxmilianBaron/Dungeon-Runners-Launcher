@@ -1121,7 +1121,7 @@ int legacy_ui(bool smoke,const Path& previews,const Path& previewRoot) {
                 {"addons",updates.addons?Json(*updates.addons):Json()},
                 {"launcher",updates.launcher?Json(*updates.launcher):Json()},
                 {"error",error},{"updateAvailable",updates.available()},{"dpi",dpi}};
-            write(under(previews,"updates.json"),bytes(report.dump(2)));
+            write(under(previews,"updates.json"),json_bytes(report,2));
         }
         preview(under(previews,"launcher.png"));
         if(!previewRoot.empty()) {

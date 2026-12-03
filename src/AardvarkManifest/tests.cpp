@@ -29,4 +29,40 @@ int main() {
         std::cerr << "Out-of-range conversion was accepted.\n";
         return 1;
     } catch (const std::out_of_range&) {}
+
+    for (const std::size_t limit : {std::size_t{0}, std::size_t{1}, std::size_t{32},
+            Value::default_maximum_depth, std::size_t{512}}) {
+        const auto text = std::string(limit, '[') + "0" + std::string(limit, ']');
+        const auto boundary = Value::parse(text, limit);
+        if (boundary.dump(-1, limit) != text ||
+            (limit == Value::default_maximum_depth && Value::parse(boundary.dump()) != boundary)) {
+            std::cerr << "JSON at the nesting limit failed to round trip.\n";
+            return 1;
+        }
+
+        Value too_deep = Value::Object{};
+        for (std::size_t depth = 0; depth < limit; ++depth) {
+            Value::Array outer;
+            outer.push_back(std::move(too_deep));
+            too_deep = std::move(outer);
+        }
+        try {
+            const auto overflow = std::string(limit, '[') + "{}" + std::string(limit, ']');
+            if (limit == Value::default_maximum_depth) Value::parse(overflow);
+            else Value::parse(overflow, limit);
+            std::cerr << "Parser accepted an extra empty object.\n";
+            return 1;
+        } catch (const ParseError&) {}
+        try {
+            if (limit == Value::default_maximum_depth) too_deep.dump();
+            else too_deep.dump(-1, limit);
+            std::cerr << "Writer accepted an extra empty object.\n";
+            return 1;
+        } catch (const std::runtime_error&) {}
+    }
+    try {
+        Value().dump(-1, 513);
+        std::cerr << "Writer accepted an unsupported nesting limit.\n";
+        return 1;
+    } catch (const std::invalid_argument&) {}
 }

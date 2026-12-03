@@ -16,3 +16,6 @@ auto pretty = manifest.dump(2);
 ```
 
 Enable `AARDVARK_MANIFEST_TESTS` for the standalone parser checks. MIT licensed.
+
+The Windows launcher passes the same limit of 32 nested arrays or objects to
+`Value::parse(text, limit)` and `manifest.dump(indent, limit)`.

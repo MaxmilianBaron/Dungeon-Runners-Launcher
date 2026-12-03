@@ -18,7 +18,7 @@ std::vector<GameMonitor> game_monitors(){Coordinates coordinates;std::vector<Gam
 std::string selected_monitor(){
     try{Path path=under(local_data(),"Dungeon Runners Launcher/display.json");if(!exists(path))return "";auto data=parse(read(path,4096));std::string id=data.at("monitor");if(id.size()>256||std::any_of(id.begin(),id.end(),[](unsigned char value){return value<32;}))return "";return id;}catch(...){return "";}
 }
-void save_monitor(const std::string& selection){require(selection.size()<=256&&!std::any_of(selection.begin(),selection.end(),[](unsigned char value){return value<32;}),"Invalid monitor selection.");atomic_write(under(local_data(),"Dungeon Runners Launcher/display.json"),bytes(Json({{"monitor",selection}}).dump()));}
+void save_monitor(const std::string& selection){require(selection.size()<=256&&!std::any_of(selection.begin(),selection.end(),[](unsigned char value){return value<32;}),"Invalid monitor selection.");atomic_write(under(local_data(),"Dungeon Runners Launcher/display.json"),json_bytes(Json({{"monitor",selection}})));}
 static std::string trim(std::string value){auto begin=value.find_first_not_of(" \t");if(begin==std::string::npos)return "";return value.substr(begin,value.find_last_not_of(" \t")-begin+1);}
 static std::string lower(std::string value){for(auto& item:value)item=static_cast<char>(std::tolower(static_cast<unsigned char>(item)));return value;}
 struct Line{std::string text,end;};

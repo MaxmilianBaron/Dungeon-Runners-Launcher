@@ -41,8 +41,8 @@ std::set<std::string> selection(const Path& root) {
 }
 Bytes selection_bytes(const std::set<std::string>& ids) {
     std::set<std::string> paths;for(const auto& id:ids)for(const auto& path:definition_paths(definition(id)))paths.insert(path);
-    return bytes(Json({{"schema",1},{"addons",Json::Array(ids.begin(),ids.end())},
-        {"definitions",Json::Array(paths.begin(),paths.end())}}).dump());
+    return json_bytes(Json({{"schema",1},{"addons",Json::Array(ids.begin(),ids.end())},
+        {"definitions",Json::Array(paths.begin(),paths.end())}}));
 }
 Files select_files(const Path& root,Files files,const std::string& id,bool all) {
     const bool has_selection=exists(under(root,selection_path));
@@ -164,7 +164,7 @@ void apply(const Path& root,const Files& files,bool removal,const Guard& guard,c
         if(!before.is_null()){auto original=read(under(root,file.first),maximum_file);require(hash(original)==before,"An addon changed before installation.");atomic_write(under(backup,file.first),original);}
     }
     check_cancelled();guard();for(const auto& entry:entries)require(current(root,entry.at("path"))==entry.at(removal?"hash":"before"),"An addon changed before installation.");
-    Json journal={{"id",id},{"committed",false},{"files",entries}};Path path=under(root,removal?removal_journal:install_journal);require(!exists(path),"Recover the interrupted addon operation first.");atomic_write(path,bytes(journal.dump()));
+    Json journal={{"id",id},{"committed",false},{"files",entries}};Path path=under(root,removal?removal_journal:install_journal);require(!exists(path),"Recover the interrupted addon operation first.");atomic_write(path,json_bytes(journal));
     try {
         if(checkpoint)checkpoint("journal");uint64_t done=0;
         for(const auto& entry:entries) {
@@ -173,7 +173,7 @@ void apply(const Path& root,const Files& files,bool removal,const Guard& guard,c
             const auto& data=files.at(name);if(data.empty())require(DeleteFileW(under(root,name).c_str())!=0,"Cannot remove addon runtime.");else atomic_write(under(root,name),data);
             if(checkpoint)checkpoint("write:"+name);done++;
         }
-        check_cancelled();if(checkpoint)checkpoint("commit");journal["committed"]=true;atomic_write(path,bytes(journal.dump()));recover_one(root,removal);
+        check_cancelled();if(checkpoint)checkpoint("commit");journal["committed"]=true;atomic_write(path,json_bytes(journal));recover_one(root,removal);
     }catch(...){recover_one(root,removal);throw;}
 }
 Files removal_files(const Path& root,const Json& manifest) {
@@ -235,6 +235,6 @@ void remove_addons(const Path& root,const Progress& progress) {
 }
 void verify_addon_package(const Path& root,const Path& result) {
     Json manifest;auto files=public_files(root,manifest,{});Json checked=Json::array();for(const auto& file:files)checked.push_back({{"path",file.first},{"sha256",hash(file.second)},{"size",file.second.size()}});
-    write(result,bytes(Json({{"version",manifest.at("version")},{"clientVerified",true},{"uiVerified",true},{"files",checked}}).dump(2)));
+    write(result,json_bytes(Json({{"version",manifest.at("version")},{"clientVerified",true},{"uiVerified",true},{"files",checked}}),2));
 }
 }
