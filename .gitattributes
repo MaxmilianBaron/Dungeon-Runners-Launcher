@@ -25,7 +25,7 @@ CMakeLists.txt linguist-language=CMake linguist-detectable -linguist-documentati
 *.manifest linguist-language=XML linguist-detectable -linguist-documentation
 /Build/macOS/Info.plist linguist-language=XML-Property-List linguist-detectable -linguist-documentation
 *.desktop linguist-language=desktop linguist-detectable -linguist-documentation
-/Build/windows-xp-imports.json linguist-language=JSON linguist-detectable -linguist-documentation
-/src/Client.Core/*.json linguist-language=JSON linguist-detectable -linguist-documentation
-/runtime/android-controls/**/*.json linguist-language=JSON linguist-detectable -linguist-documentation
 /.github/workflows/*.yml linguist-language=YAML linguist-detectable -linguist-documentation
+
+# JSON data is omitted from language statistics.
+*.json -linguist-detectable
