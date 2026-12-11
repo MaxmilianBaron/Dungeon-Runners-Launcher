@@ -27,13 +27,27 @@ const std::set<std::string> addon_loaders={"c5c77c193b78add42741e0d0166c3ad04966
 "d174d2ba881307288f5a8f7c8110ff5daab9f398dac3fdef999a31d1ab21a647",
 "9319b0964b0c6a020f26380689e7f57a0e529ea3911935d7b7bb69d4c7ebd0f7"};
 const std::set<std::string> original_graphics={"4fa74549c92ea7f95b16748aa16e83cd4b58a31326da5d85620043d85cd1fd47"};
+// Only classify the primary DLL. A cached loader must never authorize a graphics replacement.
+Path loader_receipt(const Path& root,const std::string& digest) {
+    return under(root,".dr-client/addon-loaders/"+digest+".sha256");
+}
+bool is_addon_loader(const Path& root,const Json& value) {
+    if(!value.is_string())return false;
+    const auto digest=value.get<std::string>();
+    if(addon_loaders.count(digest))return true;
+    if(!valid_hash(digest)||digest==wrapper_hash||original_graphics.count(digest))return false;
+    try {
+        const auto path=loader_receipt(root,digest);
+        return exists(path)&&string(read(path,64))==digest;
+    } catch(const std::exception&) { return false; }
+}
 bool graphics_path(const std::string& path){return path=="d3d9.dll"||path=="d3d9.previous.dll"||path=="dgVoodoo.conf"||path==graphics_state;}
 Json graphics_hash(const Path& root,const std::string& relative){const auto path=under(root,relative);return exists(path)?Json(hash(read(path,graphics_limit))):Json(nullptr);}
 bool known_graphics_hash(const Json& digest){return !digest.is_null()&&digest.is_string()&&(digest==wrapper_hash||addon_loaders.count(digest.get<std::string>())!=0||original_graphics.count(digest.get<std::string>())!=0);}
 bool recognized_graphics(const Json& digest){return !digest.is_null()&&(digest==wrapper_hash||original_graphics.count(digest.get<std::string>())!=0);}
 Json read_graphics(const Path& root){
     const auto path=under(root,graphics_state);
-    if(!exists(path)){auto loader=graphics_hash(root,"d3d9.dll");bool active=loader==wrapper_hash||!loader.is_null()&&addon_loaders.count(loader.get<std::string>())!=0&&graphics_hash(root,"d3d9.previous.dll")==wrapper_hash;return Json({{"schema",1},{"mode",active?"dgVoodoo":"auto"},{"originalHash",nullptr}});}
+    if(!exists(path)){auto loader=graphics_hash(root,"d3d9.dll");bool active=loader==wrapper_hash||is_addon_loader(root,loader)&&graphics_hash(root,"d3d9.previous.dll")==wrapper_hash;return Json({{"schema",1},{"mode",active?"dgVoodoo":"auto"},{"originalHash",nullptr}});}
     auto state=parse(read(path,4096));require(state.is_object()&&state.at("schema")==1&&state.contains("mode")&&(state.at("mode")=="auto"||state.at("mode")=="standard"||state.at("mode")=="dgVoodoo"),"Invalid graphics settings. Files were preserved.");
     if(!state.contains("originalHash"))state["originalHash"]=nullptr;
     const auto& original=state.at("originalHash");require(original.is_null()||original.is_string()&&original_graphics.count(original.get<std::string>())!=0,"Invalid graphics backup identity.");
@@ -102,7 +116,7 @@ void apply_graphics(const Path& root,GraphicsPlan plan,const GraphicsGuard& guar
 }
 GraphicsPlan graphics_changes(const Path& root,GraphicsMode mode,bool enabled,const Bytes& wrapper){
     GraphicsPlan plan;for(const char* name:{"d3d9.dll","d3d9.previous.dll","dgVoodoo.conf",graphics_state})plan.before.emplace(name,graphics_hash(root,name));
-    auto state=read_graphics(root);auto loader=plan.before.at("d3d9.dll"),previous=plan.before.at("d3d9.previous.dll");bool addons=!loader.is_null()&&addon_loaders.count(loader.get<std::string>())!=0;
+    auto state=read_graphics(root);auto loader=plan.before.at("d3d9.dll"),previous=plan.before.at("d3d9.previous.dll");bool addons=is_addon_loader(root,loader);
     require(loader.is_null()||addons||recognized_graphics(loader),"An unknown d3d9.dll is installed. It was left untouched.");
     require(previous.is_null()||recognized_graphics(previous),"An unknown d3d9.previous.dll is installed. It was left untouched.");
     require(addons||previous.is_null()||loader.is_null()||previous==loader,"A different graphics backup already exists. Files were preserved.");
@@ -129,6 +143,34 @@ GraphicsPlan graphics_changes(const Path& root,GraphicsMode mode,bool enabled,co
     for(const auto& observed:plan.before)require(graphics_hash(root,observed.first)==observed.second,"Graphics files changed while preparing the operation. No graphics files were replaced.");return plan;
 }
 }
+void cache_addon_loader(const Path& root,const Json& manifest) {
+    const auto& loaders=manifest.at("loaders");
+    const auto& chain=manifest.at("chainLoaders");
+    require(loaders.is_array()&&loaders.size()<=64&&chain.is_array()&&chain.size()<=64,"Invalid addon loader lists.");
+    std::string published;
+    for(const auto& file:manifest.at("files")) {
+        if(file.at("path")!="d3d9.dll")continue;
+        require(published.empty(),"Duplicate addon loader.");
+        published=file.at("sha256").get<std::string>();
+        require(valid_hash(published),"Invalid addon loader hash.");
+    }
+    std::set<std::string> allowed;
+    for(const auto& entry:loaders) {
+        const auto digest=entry.get<std::string>();
+        require(valid_hash(digest),"Invalid addon loader identity.");
+        allowed.insert(digest);
+    }
+    for(const auto& entry:chain) {
+        const auto digest=entry.get<std::string>();
+        require(valid_hash(digest),"Invalid graphics identity.");
+        allowed.erase(digest);
+    }
+    require(allowed.count(published)&&!original_graphics.count(published)&&published!=wrapper_hash,"Invalid published addon loader.");
+    for(const auto& digest:allowed) {
+        if(original_graphics.count(digest)||digest==wrapper_hash||is_addon_loader(root,Json(digest)))continue;
+        atomic_write(loader_receipt(root,digest),bytes(digest));
+    }
+}
 GraphicsMode graphics_mode(const Path& root){if(!graphics_supported())return GraphicsMode::Standard;const auto mode=read_graphics(root).at("mode");return mode=="auto"?GraphicsMode::Auto:mode=="dgVoodoo"?GraphicsMode::DgVoodoo:GraphicsMode::Standard;}
 bool graphics_arm64(){
     using Query=BOOL(WINAPI*)(HANDLE,USHORT*,USHORT*);auto kernel=GetModuleHandleW(L"kernel32.dll");auto query=reinterpret_cast<Query>(kernel?GetProcAddress(kernel,"IsWow64Process2"):nullptr);
@@ -151,10 +193,10 @@ void set_graphics(const Path& root,GraphicsMode mode,const Progress& progress){
 void ensure_graphics(const Path& root,const Progress& progress){
     if(graphics_pending(root)){game_closed();installation_lock(root,[&]{recover(root);recover_addons(root);recover_graphics(root);});}
     const auto state=read_graphics(root);bool enabled=graphics_enabled(root);auto loader=graphics_hash(root,"d3d9.dll"),previous=graphics_hash(root,"d3d9.previous.dll");
-    bool addons=!loader.is_null()&&addon_loaders.count(loader.get<std::string>())!=0;bool active=(addons?previous:loader)==wrapper_hash;
+    bool addons=is_addon_loader(root,loader);bool active=(addons?previous:loader)==wrapper_hash;
     bool ready=active&&(addons||previous.is_null())&&exists(under(root,graphics_state));auto config=under(root,"dgVoodoo.conf");ready=ready&&exists(config)&&!(GetFileAttributesW(config.c_str())&FILE_ATTRIBUTE_DIRECTORY);
     const auto& original=state.at("originalHash");if(ready&&!original.is_null()){auto backup=original_path(root,original.get<std::string>());ready=exists(backup)&&hash(read(backup,graphics_limit))==original;}
-    bool canonicalize=!graphics_supported()&&exists(under(root,graphics_state))&&state.at("mode")!="standard"&&(loader.is_null()||known_graphics_hash(loader))&&(previous.is_null()||recognized_graphics(previous));
+    bool canonicalize=!graphics_supported()&&exists(under(root,graphics_state))&&state.at("mode")!="standard"&&(loader.is_null()||addons||known_graphics_hash(loader))&&(previous.is_null()||recognized_graphics(previous));
     if(enabled?ready:!active&&(previous!=wrapper_hash||!loader.is_null())&&original.is_null()&&!canonicalize)return;
     set_graphics(root,graphics_mode(root),progress);
 }

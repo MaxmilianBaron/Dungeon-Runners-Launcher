@@ -61,6 +61,7 @@ public static partial class AddonBridge
         if (!Version.TryParse(version, out _)) throw new InvalidDataException("Invalid addon version.");
         var files = manifest.GetProperty("files");
         if (files.GetArrayLength() is < 1 or > 512) throw new InvalidDataException("Invalid addon file list.");
+        GraphicsBackend.CacheLoaders(root, manifest);
         foreach (var file in files.EnumerateArray())
         {
             var relative = file.GetProperty("path").GetString() ?? "";
@@ -237,6 +238,8 @@ public static partial class AddonBridge
             token.ThrowIfCancellationRequested();
             gameGuard(root);
             VerifyClient(root, release.Manifest);
+            using var package = JsonDocument.Parse(release.Manifest);
+            GraphicsBackend.CacheLoaders(root, package.RootElement);
             committing();
             progress?.Report(new("Installing addons", "The Addons installer is finishing. Settings and history are preserved."));
             using var process = Process.Start(Command(script, root, offline ? stage : null)) ?? throw new IOException("The Addons installer could not be started.");

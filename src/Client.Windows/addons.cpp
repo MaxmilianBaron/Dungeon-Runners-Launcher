@@ -211,6 +211,7 @@ std::string addon_update_version(const Path& root) {
         if(!exists(file))different=true;
         else if(!preserve(path)&&(length(file)>maximum_file||file_hash(file)!=digest))different=true;
     }
+    cache_addon_loader(root,manifest);
     return different?manifest.at("version").get<std::string>():std::string{};
 }
 bool addon_installed(const Path& root,const std::string& id) {
@@ -221,7 +222,7 @@ bool addon_installed(const Path& root,const std::string& id) {
 void recover_addons(const Path& root) {recover_one(root,false);recover_one(root,true);}
 void install_addons(const Path& root,const Progress& progress,const std::string& id,bool all) {
     if(!id.empty())definition(id);
-    game_closed();installation_lock(root,[&]{recover(root);recover_addons(root);recover_graphics(root);Json manifest;auto files=select_files(root,public_files(root,manifest,progress),id,all);files=prepare(root,manifest,std::move(files));check_cancelled();game_closed();verify_client(root,manifest);apply(root,files,false,game_closed,progress);});
+    game_closed();installation_lock(root,[&]{recover(root);recover_addons(root);recover_graphics(root);Json manifest;auto files=select_files(root,public_files(root,manifest,progress),id,all);files=prepare(root,manifest,std::move(files));check_cancelled();game_closed();verify_client(root,manifest);cache_addon_loader(root,manifest);apply(root,files,false,game_closed,progress);});
 }
 void remove_addon(const Path& root,const Progress& progress,const std::string& id) {
     const auto paths=definition_paths(definition(id));

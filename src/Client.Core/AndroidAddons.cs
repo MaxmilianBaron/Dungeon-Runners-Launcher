@@ -78,6 +78,7 @@ public sealed class AndroidAddons
             token.ThrowIfCancellationRequested();
             guard(root);
             AddonBridge.VerifyClient(root, manifestBytes);
+            GraphicsBackend.CacheLoaders(root, manifest);
             committing?.Invoke();
             return Apply(root, files, token, progress);
         }

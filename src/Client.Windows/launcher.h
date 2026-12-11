@@ -85,6 +85,7 @@ void installation_lock(const Path& root, const std::function<void()>& action);
 void recover_addons(const Path& root);
 enum class GraphicsMode { Auto, Standard, DgVoodoo };
 bool graphics_supported();
+void cache_addon_loader(const Path& root, const Json& manifest);
 GraphicsMode graphics_mode(const Path& root);
 bool graphics_enabled(const Path& root);
 bool graphics_pending(const Path& root);

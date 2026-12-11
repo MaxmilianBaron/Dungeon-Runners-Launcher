@@ -91,11 +91,11 @@ public sealed class GraphicsBackend
         {
             var loader = Current(root, LoaderPath);
             var previous = Current(root, PreviousPath);
-            var unknown = loader is not null && !Known(loader) || previous is not null && previous is not (DgVoodooHash or OriginalGraphics);
+            var unknown = loader is not null && !Known(loader) && !IsAddonLoader(root, loader) || previous is not null && previous is not (DgVoodooHash or OriginalGraphics);
             if (resolved == GraphicsBackendMode.Standard && settings?.OriginalHash is null && loader != DgVoodooHash
-                && (previous != DgVoodooHash || loader is not null && !AddonLoaders.Contains(loader)) && (!normalize || unknown)) return recovered;
+                && (previous != DgVoodooHash || loader is not null && !IsAddonLoader(root, loader)) && (!normalize || unknown)) return recovered;
             if (resolved == GraphicsBackendMode.DgVoodoo && settings is not null && Exists(SafeFiles.Under(root, ConfigPath))
-                && (loader == DgVoodooHash && previous is null || loader is not null && AddonLoaders.Contains(loader) && previous == DgVoodooHash))
+                && (loader == DgVoodooHash && previous is null || loader is not null && IsAddonLoader(root, loader) && previous == DgVoodooHash))
             {
                 if (settings.OriginalHash is not null && Hash(ReadBytes(Original(root, settings.OriginalHash))) != settings.OriginalHash)
                     throw new IOException("The original graphics backup is damaged. No graphics files were changed.");
@@ -124,7 +124,7 @@ public sealed class GraphicsBackend
         var settings = before[SettingsPath] is { } state ? ParseSettings(state) : null;
         var loaderHash = Digest(before[LoaderPath]);
         var previousHash = Digest(before[PreviousPath]);
-        var addons = loaderHash is not null && AddonLoaders.Contains(loaderHash);
+        var addons = loaderHash is not null && IsAddonLoader(root, loaderHash);
         if (loaderHash is not null && !addons && loaderHash is not (DgVoodooHash or OriginalGraphics)
             || previousHash is not null && previousHash is not (DgVoodooHash or OriginalGraphics))
             throw new IOException("An unknown graphics library is installed. Its files were left untouched.");
@@ -295,10 +295,55 @@ public sealed class GraphicsBackend
     private static bool ActiveDgVoodoo(string root)
     {
         var loader = Current(root, LoaderPath);
-        return loader == DgVoodooHash || loader is not null && AddonLoaders.Contains(loader) && Current(root, PreviousPath) == DgVoodooHash;
+        return loader == DgVoodooHash || loader is not null && IsAddonLoader(root, loader) && Current(root, PreviousPath) == DgVoodooHash;
     }
     private static string Original(string root, string hash) => SafeFiles.Under(root, ".dr-client/graphics-original/" + hash + ".dll");
     private static string Backup(string root, string id) => SafeFiles.Under(root, ".dr-client/graphics-backups/" + id);
+    private static string Receipt(string root, string digest) =>
+        SafeFiles.Under(root, ".dr-client/addon-loaders/" + digest + ".sha256");
+
+    private static bool IsAddonLoader(string root, string digest)
+    {
+        if (AddonLoaders.Contains(digest)) return true;
+        if (digest is DgVoodooHash or OriginalGraphics || !Catalog.IsHash(digest)) return false;
+        try
+        {
+            var path = Receipt(root, digest);
+            return File.Exists(path) && new FileInfo(path).Length == 64 &&
+                File.ReadAllBytes(path).AsSpan().SequenceEqual(Encoding.ASCII.GetBytes(digest));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    internal static void CacheLoaders(string root, JsonElement manifest)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        static HashSet<string> Hashes(JsonElement list)
+        {
+            if (list.GetArrayLength() > 64) throw new InvalidDataException("Invalid loader list.");
+            var result = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in list.EnumerateArray())
+            {
+                var hash = item.GetString() ?? "";
+                if (!Catalog.IsHash(hash)) throw new InvalidDataException("Invalid loader hash.");
+                result.Add(hash);
+            }
+            return result;
+        }
+
+        var loaders = Hashes(manifest.GetProperty("loaders"));
+        loaders.ExceptWith(Hashes(manifest.GetProperty("chainLoaders")));
+        loaders.Remove(OriginalGraphics);
+        loaders.Remove(DgVoodooHash);
+        var published = manifest.GetProperty("files").EnumerateArray()
+            .Where(file => file.GetProperty("path").GetString() == LoaderPath)
+            .Select(file => file.GetProperty("sha256").GetString()).ToArray();
+        if (published.Length != 1 || !loaders.Contains(published[0] ?? ""))
+            throw new InvalidDataException("Invalid published addon loader.");
+        foreach (var digest in loaders)
+            if (!IsAddonLoader(root, digest)) SafeFiles.WriteAtomic(Receipt(root, digest), Encoding.ASCII.GetBytes(digest));
+    }
+
     private static bool Known(string hash) => hash is DgVoodooHash or OriginalGraphics || AddonLoaders.Contains(hash);
     private static bool Allowed(string path) => path is LoaderPath or PreviousPath or ConfigPath or SettingsPath;
     private static string? Digest(byte[]? bytes) => bytes is null ? null : Hash(bytes);
