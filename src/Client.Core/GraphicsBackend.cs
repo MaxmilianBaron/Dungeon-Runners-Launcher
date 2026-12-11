@@ -38,7 +38,8 @@ public sealed class GraphicsBackend
         "35130d9ec6a5150914f2a802264bdb21d22ca49a26efb32033727560e96d6825",
         "943b9cc53197893df46ab71b20530cfa1c57464bbabb7d1c6a4b1f3c4557bf4d",
         "57aae7c93b253ca15ec6b8a0bf428de286d9d24e5e8891d8c5f7742545749e53",
-        "d174d2ba881307288f5a8f7c8110ff5daab9f398dac3fdef999a31d1ab21a647"
+        "d174d2ba881307288f5a8f7c8110ff5daab9f398dac3fdef999a31d1ab21a647",
+        "9319b0964b0c6a020f26380689e7f57a0e529ea3911935d7b7bb69d4c7ebd0f7"
     };
     private sealed record Settings(int Schema, string Mode, string? OriginalHash);
     private sealed record Entry(string Path, string? Before, string? After);

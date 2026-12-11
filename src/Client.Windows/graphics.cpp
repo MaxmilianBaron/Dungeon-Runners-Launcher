@@ -24,7 +24,8 @@ const std::set<std::string> addon_loaders={"c5c77c193b78add42741e0d0166c3ad04966
 "35130d9ec6a5150914f2a802264bdb21d22ca49a26efb32033727560e96d6825",
 "943b9cc53197893df46ab71b20530cfa1c57464bbabb7d1c6a4b1f3c4557bf4d",
 "57aae7c93b253ca15ec6b8a0bf428de286d9d24e5e8891d8c5f7742545749e53",
-"d174d2ba881307288f5a8f7c8110ff5daab9f398dac3fdef999a31d1ab21a647"};
+"d174d2ba881307288f5a8f7c8110ff5daab9f398dac3fdef999a31d1ab21a647",
+"9319b0964b0c6a020f26380689e7f57a0e529ea3911935d7b7bb69d4c7ebd0f7"};
 const std::set<std::string> original_graphics={"4fa74549c92ea7f95b16748aa16e83cd4b58a31326da5d85620043d85cd1fd47"};
 bool graphics_path(const std::string& path){return path=="d3d9.dll"||path=="d3d9.previous.dll"||path=="dgVoodoo.conf"||path==graphics_state;}
 Json graphics_hash(const Path& root,const std::string& relative){const auto path=under(root,relative);return exists(path)?Json(hash(read(path,graphics_limit))):Json(nullptr);}
