@@ -15,6 +15,15 @@ final class GameMouse {
     GameMouse(Sink sink, Scheduler scheduler) { this.sink = sink; this.scheduler = scheduler; }
 
     void click(int button, boolean mode) {
+        click(button, mode, 180);
+    }
+
+    void attack(boolean right) {
+        // The game processes a held side-slot action on its interaction tick.
+        click(right ? 3 : 1, false, 360);
+    }
+
+    private void click(int button, boolean mode, int duration) {
         if (button < 1 || button > 3 || pending[button] != null) return;
         relative[button] = mode;
         Runnable release = new Runnable() {
@@ -26,7 +35,7 @@ final class GameMouse {
         };
         pending[button] = release;
         sink.send(button, true, mode);
-        scheduler.post(release, 180);
+        scheduler.post(release, duration);
     }
 
     void event(int button) {

@@ -4,6 +4,10 @@ public final class CombatAssistCheck {
     public static void main(String[] args) {
         int aim = 320 | (256 << 10);
         int enemy = aim | (1 << 20);
+        assert !CombatAssist.late(enemy, 44) && !CombatAssist.late(enemy, 350);
+        assert CombatAssist.late(enemy, 351) && CombatAssist.late(enemy | CombatAssist.PICKER, 460);
+        assert !CombatAssist.late(0, 650) && CombatAssist.late(0, 651);
+        assert CombatAssist.late(CombatAssist.LATE, 22) && !CombatAssist.late(CombatAssist.STOP, 1000);
         assert !CombatAssist.valid(-1) && !CombatAssist.valid(1 << 20);
         assert CombatAssist.x(enemy) == 320 && CombatAssist.y(enemy) == 256;
         CombatAssist supplies = new CombatAssist(true, true, false, 0, 900);
@@ -30,5 +34,71 @@ public final class CombatAssistCheck {
         CombatAssist basic = new CombatAssist(false, false, true, 0, 900);
         assert basic.request == 8;
         assert basic.decide(aim, 0) == 0 && basic.decide(enemy, 300) == CombatAssist.ATTACK;
+
+        int picker = aim | CombatAssist.PICKER;
+        int ready = picker | CombatAssist.READY;
+        assert !CombatAssist.valid(CombatAssist.READY | CombatAssist.PICKER);
+        assert !CombatAssist.valid(1 << 22 | enemy);
+        assert basic.decide(ready, 400) == CombatAssist.STOP;
+        CombatAssist casts = new CombatAssist(true, true, true, 3, 900);
+        assert casts.decide(aim, 0) == 0;
+        assert casts.decide(enemy, 65) == 1;
+        assert casts.decide(picker, 130) == 0;
+        assert casts.decide(ready, 195) == CombatAssist.CONFIRM;
+        assert casts.decide(ready, 400) == 0;
+        assert casts.decide(enemy, 500) == 0;
+        assert casts.decide(enemy, 965) == CombatAssist.ATTACK;
+        assert casts.decide(enemy, 1865) == 2;
+        assert casts.decide(CombatAssist.PICKER, 2000) == 0;
+        assert casts.decide(ready + 75, 2100) == 0;
+        assert casts.decide(ready + 145, 2200) == 0;
+        assert casts.decide(ready + 146, 2300) == CombatAssist.CONFIRM;
+        assert casts.decide(0, 2500) == 0;
+        assert casts.decide(enemy, 3000) == 0;
+        casts.forgetPoint();
+        assert casts.decide(enemy, 3100) == 0;
+        assert casts.decide(enemy, 3200) == CombatAssist.ATTACK;
+        assert casts.decide(ready, 3400) == CombatAssist.STOP;
+        CombatAssist targeted = new CombatAssist(false, false, false, 1, 500);
+        assert targeted.decide(aim, 0) == 0;
+        assert targeted.decide(enemy, 75) == 1;
+        assert targeted.decide(ready, 3600) == CombatAssist.CANCEL_AIM;
+        assert targeted.decide(ready, 3660) == 0;
+        assert targeted.decide(-1, 3800) == CombatAssist.STOP;
+        assert CombatAssist.late(CombatAssist.PICKER, 351);
+        CombatAssist nextPack = new CombatAssist(true, true, true, true, 3, 500);
+        assert nextPack.decide(aim, 0) == 0;
+        assert nextPack.decide(enemy, 100) == 1;
+        assert nextPack.decide(CombatAssist.PICKER, 450) == 0;
+        assert nextPack.decide(CombatAssist.PICKER, 1900) == CombatAssist.CANCEL_AIM;
+        assert nextPack.decide(ready, 2100) == 0;
+        assert nextPack.decide(0, 2360) == 0;
+        assert nextPack.decide(aim, 9250) == 0;
+        assert nextPack.decide(enemy, 9400) == CombatAssist.ATTACK;
+        assert nextPack.decide(enemy, 9950) == 2;
+        assert nextPack.decide(picker, 13000) == CombatAssist.CANCEL_AIM;
+        assert nextPack.decide(picker, 14600) == CombatAssist.STOP;
+        CombatAssist alternate = new CombatAssist(false, false, false, true, 0, 500);
+        assert alternate.request == 8;
+        assert alternate.decide(aim, 0) == 0;
+        assert alternate.decide(enemy, 100) == CombatAssist.RIGHT;
+        assert alternate.decide(enemy, 550) == 0;
+        assert alternate.decide(enemy, 600) == CombatAssist.RIGHT;
+        CombatAssist sides = new CombatAssist(false, false, true, true, 0, 500);
+        assert sides.decide(aim, 0) == 0;
+        assert sides.decide(enemy, 100) == CombatAssist.ATTACK;
+        assert sides.decide(enemy, 600) == CombatAssist.RIGHT;
+        assert sides.decide(enemy, 1100) == CombatAssist.ATTACK;
+        CombatAssist all = new CombatAssist(true, true, true, true, 0xff, 500);
+        assert all.request == 11;
+        assert all.decide(aim, 0) == 0;
+        for (int i = 0; i < 10; ++i) {
+            long now = 100 + i * 1000;
+            assert all.decide(enemy, now) == 1 + i % 8;
+            assert all.decide(ready, now + 90) == CombatAssist.CONFIRM;
+            assert all.decide(ready, now + 280) == 0;
+            assert all.decide(enemy, now + 500) == (i % 2 == 0 ? CombatAssist.ATTACK : CombatAssist.RIGHT);
+        }
+        System.out.println("PASS: both side slots, 1-8, aimed skills, movement, reacquisition and stop");
     }
 }

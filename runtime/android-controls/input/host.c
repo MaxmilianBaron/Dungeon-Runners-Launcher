@@ -53,7 +53,7 @@ static DWORD WINAPI input(void *parameter) {
 #ifdef AARDVARK_INPUT_TEST_ATTACH
         POINT before, after; GetCursorPos(&before);
 #endif
-        if (!SendMessageTimeoutW(session->window, session->command, TOUCH_MAGIC | action, GetTickCount() + 750,
+        if (!SendMessageTimeoutW(session->window, session->command, TOUCH_MAGIC | action, input_millis() + 750u,
                                  SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, &ignored)) {
             puts("AARDVARK_TOUCH_UNAVAILABLE"); fflush(stdout);
             break;

@@ -74,15 +74,16 @@ final class CombatPanel {
         GameTile health = option(supplies, "HP ≤ 55%", prefs.getBoolean("assist.health", false), false);
         GameTile mana = option(supplies, "Mana ≤ 40%", prefs.getBoolean("assist.mana", false), false);
         LinearLayout attack = row();
-        GameTile basic = option(attack, "Basic attacks", prefs.getBoolean("assist.basic", true), false);
-        boolean fast = prefs.getBoolean("assist.quick", false);
+        GameTile left = option(attack, "L slot", prefs.getBoolean("assist.basic", true), false);
+        GameTile right = option(attack, "R slot", prefs.getBoolean("assist.right", false), false);
+        boolean fast = prefs.getBoolean("assist.quick", true);
         GameTile speed = tile(attack, fast ? "Interval   0.5 s" : "Interval   0.9 s", false);
         speed.setSelected(fast);
         speed.setOnClickListener(v -> {
             speed.setSelected(!speed.isSelected());
             speed.label(speed.isSelected() ? "Interval   0.5 s" : "Interval   0.9 s");
         });
-        label("Skill slots · used in order");
+        label("Skills in order  ·  L / R alternate between skills");
         int mask = prefs.getInt("assist.slots", 0);
         GameTile[] slots = new GameTile[8];
         LinearLayout line = row();
@@ -104,14 +105,15 @@ final class CombatPanel {
         run.setOnClickListener(v -> {
             int selected = 0;
             for (int i = 0; i < slots.length; ++i) if (slots[i].isSelected()) selected |= 1 << i;
-            CombatAssist mode = new CombatAssist(health.isSelected(), mana.isSelected(), basic.isSelected(),
-                    selected, speed.isSelected() ? 500 : 900);
+            CombatAssist mode = new CombatAssist(health.isSelected(), mana.isSelected(), left.isSelected(),
+                    right.isSelected(), selected, speed.isSelected() ? 500 : 900);
             if (mode.request == 4) {
                 android.widget.Toast.makeText(activity, "Select an action first.", android.widget.Toast.LENGTH_SHORT).show();
                 return;
             }
             prefs.edit().putBoolean("assist.health", health.isSelected()).putBoolean("assist.mana", mana.isSelected())
-                .putBoolean("assist.basic", basic.isSelected()).putInt("assist.slots", selected)
+                .putBoolean("assist.basic", left.isSelected()).putBoolean("assist.right", right.isSelected())
+                .putInt("assist.slots", selected)
                 .putBoolean("assist.quick", speed.isSelected()).apply();
             dialog.dismiss();
             start.accept(mode);

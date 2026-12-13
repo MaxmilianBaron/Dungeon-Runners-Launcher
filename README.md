@@ -31,7 +31,7 @@ Open the `DEB` installer on Ubuntu, Debian, Mint or Pop!_OS, or the `RPM` instal
 
 `Android 9+` uses a universal `APK` with touch controls. Desktop addons are unsupported.
 
-`More > Assist` starts optional Combat Assist for the current session. Select health or mana potions, basic attacks and skill slots. Clear basic attacks for skills only. Tap `Stop` or touch the game view to resume manual control.
+`More > Assist` opens Combat Assist for the current session. Choose health or mana potions and skill slots `1`–`8`. Enable `L slot` or `R slot` to use the side actions between skills. With both enabled, the side actions alternate. Tap `Stop` or touch the game view to resume manual control.
 
 [MIT](LICENSE) · [Notices](NOTICE.txt)
 

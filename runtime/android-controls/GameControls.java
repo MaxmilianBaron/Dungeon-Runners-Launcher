@@ -38,7 +38,10 @@ public final class GameControls {
     private final GameTile keys, enter, alternate, menu;
     private CombatAssist assist;
     private final Runnable sample = () -> poll(false);
+    private final Runnable beginAssist = () -> poll(true);
     private final Runnable timeout = () -> stopAssist(true);
+    private long startDeadline;
+    private int lateSamples;
     private int keyboardHeight;
     private boolean tools, attacking;
 
@@ -92,7 +95,7 @@ public final class GameControls {
             int code = KeyEvent.KEYCODE_1 + i - 1;
             add(right, Integer.toString(i), "Use skill slot " + i, null, true, false, () -> key(code));
         }
-        GameTile attack = add(right, "Attack", "Hold left mouse button at cursor", null, false, true, null);
+        GameTile attack = add(right, "L Attack", "Hold to use the left hotbar slot at the cursor", null, false, true, null);
         attack.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();
             if (a == MotionEvent.ACTION_DOWN && ready() && !surface.dragging && !attacking) {
@@ -109,7 +112,16 @@ public final class GameControls {
             }
             return true;
         });
-        alternate = add(right, "R-click", "Right click the next tap", null, false, true, this::arm);
+        alternate = add(right, "R Skill", "Hold to use the right hotbar slot, tap to arm a right click", null, false, true, this::arm);
+        alternate.setOnLongClickListener(v -> {
+            if (!ready() || surface.dragging || attacking) return true;
+            stopAssist(false);
+            disarm();
+            surface.touch.aim();
+            mouse.releaseAll();
+            mouse.attack(true);
+            return true;
+        });
         enter = button(null, "Enter", () -> key(KeyEvent.KEYCODE_ENTER));
         keys = button(null, "Hide", this::keyboard);
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> refresh());
@@ -184,10 +196,11 @@ public final class GameControls {
             .setTitle("Touch controls")
             .setMessage("Left pad moves. Right pad turns and zooms. Reset restores the camera.\n\n"
                 + "Tap to move, attack a monster or talk to a vendor. Hold still to inspect or aim without clicking. Slide after the hold to adjust your aim.\n\n"
-                + "Use 1–8 for the matching hotbar slot. Hold Attack for a left press at the cursor. Hold Loot for item labels.\n\n"
-                + "Bag opens inventory. Drag immediately to move an item or equip it in a slot. R-click arms one right click. Tap it again to cancel.\n\n"
+                + "Use 1–8 for the matching hotbar slot. Hold L Attack or R Skill for the side slots. Hold Loot for item labels.\n\n"
+                + "Bag opens inventory. Drag immediately to move an item or equip it in a slot. Tap R Skill to arm one right click. Tap it again to cancel.\n\n"
                 + "Use the vendor window to buy or sell. Check the item and price before confirming. Hold over a list, then use Up or Down to scroll.\n\n"
-                + "More > Assist starts optional potions and combat. Clear Basic attacks for skills only. Stop ends the session.\n\n"
+                + "More > Assist tracks one enemy while you move or turn. Attacks and targeted skills fire automatically. "
+                + "Turn off L and R for numbered skills only. Stop ends the session.\n\n"
                 + "Map, Quests and Skills open their game windows. Esc closes menus. Chat opens the chat line, Keys opens the keyboard.")
             .setPositiveButton("Close", null).show();
     }
@@ -199,14 +212,16 @@ public final class GameControls {
             assist = mode;
             menu.label("Stop");
             menu.setSelected(true);
-            // The dialog returns focus after its dismiss callback.
-            handler.postDelayed(() -> { if (assist == mode) poll(true); }, 300);
+            lateSamples = 0;
+            startDeadline = android.os.SystemClock.elapsedRealtime() + 500;
+            handler.post(beginAssist);
         });
     }
 
     private void stopAssist(boolean unavailable) {
         if (assist == null) return;
         assist = null;
+        handler.removeCallbacks(beginAssist);
         handler.removeCallbacks(sample);
         handler.removeCallbacks(timeout);
         menu.setSelected(false);
@@ -218,6 +233,10 @@ public final class GameControls {
     private void poll(boolean begin) {
         CombatAssist active = assist;
         if (active == null) return;
+        if (begin && !activity.hasWindowFocus() && android.os.SystemClock.elapsedRealtime() < startDeadline) {
+            handler.postDelayed(beginAssist, 20);
+            return;
+        }
         if (!ready() || keyboardHeight > 0 || surface.pointer >= 0 || attacking || !layer.isShown()) {
             stopAssist(false);
             return;
@@ -225,21 +244,48 @@ public final class GameControls {
         long sent = android.os.SystemClock.elapsedRealtime();
         handler.postDelayed(timeout, 1200);
         if (!GameRuntimeService.sendAction(begin ? CombatAssist.BEGIN : active.request, value ->
-                handler.post(() -> updateAssist(active, sent, value)))) stopAssist(true);
+                handler.post(() -> updateAssist(active, begin, sent, value)))) stopAssist(true);
     }
 
-    private void updateAssist(CombatAssist active, long sent, int value) {
+    private void updateAssist(CombatAssist active, boolean begin, long sent, int value) {
         if (assist != active) return;
         handler.removeCallbacks(timeout);
         long now = android.os.SystemClock.elapsedRealtime();
-        if (!ready() || !CombatAssist.valid(value) || now - sent > 650) { stopAssist(true); return; }
-        int action = active.decide(value, now);
-        if (value != 0 && active.request >= 8) {
-            if (action == CombatAssist.ATTACK) mouse.click(1, false);
-            else if (action != 0) key(KeyEvent.KEYCODE_1 + action - 1);
-            else surface.move(CombatAssist.x(value), CombatAssist.y(value));
+        if (!ready() || keyboardHeight > 0 || surface.pointer >= 0 || attacking || !layer.isShown()) {
+            stopAssist(false);
+            return;
         }
-        handler.postDelayed(sample, value == 0 ? 310 : 220);
+        if (CombatAssist.late(value, now - sent)) {
+            traceAssist(now - sent, CombatAssist.LATE, 0);
+            active.forgetPoint();
+            if (++lateSamples > 3) { stopAssist(true); return; }
+            handler.postDelayed(begin ? beginAssist : sample, 60);
+            return;
+        }
+        lateSamples = 0;
+        if (begin && value == 0) { handler.post(sample); return; }
+        int action = active.decide(value, now);
+        traceAssist(now - sent, value, action);
+        if (action == CombatAssist.STOP) { stopAssist(true); return; }
+        if (action == CombatAssist.CANCEL_AIM) {
+            key(KeyEvent.KEYCODE_ESCAPE);
+        } else if (CombatAssist.x(value) != 0 && active.request >= 8) {
+            surface.move(CombatAssist.x(value), CombatAssist.y(value));
+            if (action == CombatAssist.ATTACK || action == CombatAssist.RIGHT) mouse.attack(action == CombatAssist.RIGHT);
+            else if (action == CombatAssist.CONFIRM) mouse.click(1, false);
+            else if (action != 0) key(KeyEvent.KEYCODE_1 + action - 1);
+        }
+        handler.postDelayed(sample, active.delay(value, action));
+    }
+
+    // Optional on-device timing diagnostics. Never log positions, game data or identifiers.
+    private static void traceAssist(long elapsed, int sample, int action) {
+        if (!android.util.Log.isLoggable("DRControls", android.util.Log.DEBUG)) return;
+        String state = sample == CombatAssist.LATE ? "late" : sample < 0 ? "stop" :
+                sample == 0 ? "idle" : (sample & CombatAssist.PICKER) != 0 ?
+                ((sample & CombatAssist.READY) == 0 ? "aim" : "valid") :
+                ((sample & CombatAssist.READY) == 0 ? "track" : "ready");
+        android.util.Log.d("DRControls", state + " " + elapsed + "ms action=" + action);
     }
 
     private final Runnable expire = this::disarm;
@@ -253,7 +299,7 @@ public final class GameControls {
         if (alternate.isSelected()) { disarm(); return; }
         if (attacking || surface.dragging) return;
         alternate.setSelected(true);
-        hint("Tap a target to right-click. Tap R-click again to cancel.");
+        hint("Tap a target to right-click. Tap R Skill again to cancel.");
         handler.postDelayed(expire, 8000);
     }
 

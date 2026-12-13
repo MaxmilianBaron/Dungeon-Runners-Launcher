@@ -407,7 +407,7 @@ public final class GameRuntimeService extends Service {
         if (event.startsWith("AARDVARK_TOUCH_")) {
             if (event.equals("AARDVARK_TOUCH_READY")) { controlsReady = !closing; return; }
             if (event.equals("AARDVARK_TOUCH_UNAVAILABLE") || event.equals("AARDVARK_TOUCH_UNSUPPORTED")) controlsReady = false;
-            int point = -1;
+            int point = event.equals("AARDVARK_TOUCH_RESULT 6") ? CombatAssist.LATE : CombatAssist.STOP;
             if (event.startsWith("AARDVARK_TOUCH_AIM ")) {
                 try { point = Integer.parseInt(event.substring("AARDVARK_TOUCH_AIM ".length())); }
                 catch (NumberFormatException ignored) { }

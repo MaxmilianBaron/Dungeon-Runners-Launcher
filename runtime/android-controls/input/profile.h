@@ -2,6 +2,7 @@
 #define AARDVARK_INPUT_PROFILE_H
 #include <windows.h>
 #include <stdint.h>
+#include <string.h>
 
 #define TOUCH_MESSAGE L"Aardvark.Touch.1"
 #define TOUCH_RESULT L"Aardvark.Touch.Result"
@@ -9,7 +10,26 @@
 #define TOUCH_MAGIC 0x41524400
 enum { AssistPoll = 4, AssistBegin = 12 };
 
-enum TouchResult { TouchApplied = 1, TouchUnavailable, TouchBusy, TouchUnsupported, TouchEmpty };
+enum TouchResult {
+    TouchApplied = 1, TouchUnavailable, TouchBusy, TouchUnsupported, TouchEmpty,
+    TouchLate, TouchFocus, TouchPanel, TouchSession
+};
+
+/* Use one high resolution time base for both ends of a request. The
+   emulated tick count can jump between updates of the shared clock. */
+static DWORD input_millis(void) {
+    LARGE_INTEGER counter, frequency;
+    if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0 ||
+        !QueryPerformanceCounter(&counter)) return GetTickCount();
+    uint64_t ticks = (uint64_t)counter.QuadPart, hz = (uint64_t)frequency.QuadPart;
+    return (DWORD)((ticks / hz) * 1000 + (ticks % hz) * 1000 / hz);
+}
+
+static int timely_input(unsigned action, DWORD deadline, DWORD started, DWORD finished) {
+    DWORD age = finished - (deadline - 750u);
+    if (action < AssistPoll) return age < 750u;
+    return age <= 650u && finished - started <= 350u;
+}
 
 typedef struct { uint32_t address, size, hash; } CodeRange;
 static const CodeRange profile[] = {
@@ -19,9 +39,43 @@ static const CodeRange profile[] = {
     {0x39020, 262, 0xca29ed56}
 };
 
+/* The window thread owns the UI and world list during a synchronous
+   sample. Under Wine even reading our own process through the server for
+   each unit can stall that thread. Check local readable spans once per
+   callback. No permissions, object data or pointers survive the sample. */
+typedef struct { uintptr_t first, end; } SampleRegion;
+static SampleRegion regions[64];
+static unsigned regionCount;
+static int sampling;
+
+static void begin_sample(void) { regionCount = 0; sampling = 1; }
+static void end_sample(void) { sampling = 0; regionCount = 0; }
+
+static int readable_span(uintptr_t address, uintptr_t end) {
+    for (unsigned i = regionCount; i; --i) {
+        if (address >= regions[i-1].first && end <= regions[i-1].end) return 1;
+    }
+    MEMORY_BASIC_INFORMATION memory;
+    if (VirtualQuery((void*)address, &memory, sizeof memory) != sizeof memory ||
+        memory.State != MEM_COMMIT || (memory.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
+        !(memory.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
+                             PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) return 0;
+    uintptr_t first = (uintptr_t)memory.BaseAddress;
+    if (memory.RegionSize > UINTPTR_MAX - first || address < first || end > first + memory.RegionSize) return 0;
+    if (regionCount < sizeof regions / sizeof *regions)
+        regions[regionCount++] = (SampleRegion){first, first + memory.RegionSize};
+    return 1;
+}
+
 static int read_value(uintptr_t address, void *value, SIZE_T size) {
-    SIZE_T read = 0;
-    return address && ReadProcessMemory(GetCurrentProcess(), (const void*)address, value, size, &read) && read == size;
+    if (address < 0x10000 || !size || size > UINTPTR_MAX - address) return 0;
+    if (!sampling) {
+        SIZE_T read = 0;
+        return ReadProcessMemory(GetCurrentProcess(), (const void*)address, value, size, &read) && read == size;
+    }
+    if (!readable_span(address, address + size)) return 0;
+    memcpy(value, (const void*)address, size);
+    return 1;
 }
 
 static uintptr_t pointer(uintptr_t address) {

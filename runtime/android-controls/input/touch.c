@@ -13,23 +13,30 @@ __declspec(dllexport) LRESULT CALLBACK AardvarkTouchHook(int code, WPARAM sent, 
             wchar_t kind[32];
             GetWindowThreadProcessId(message->hwnd, &process);
             int result = TouchUnavailable;
+            DWORD started = input_millis();
             if (process == GetCurrentProcessId() && GetForegroundWindow() == message->hwnd &&
                 GetClassNameW(message->hwnd, kind, 32) && lstrcmpW(kind, L"DRMainWindow") == 0) {
                 result = TouchUnsupported;
+                begin_sample();
                 if (supported(image)) {
                     uintptr_t icon = 0;
                     unsigned aim = 0;
-                    result = action >= AssistPoll ? combat_sample(image, &combat, action, GetTickCount(), &icon, &aim)
+                    result = action >= AssistPoll ? combat_sample(image, &combat, action, started, &icon, &aim)
                                                   : select_icon(image, action, &icon);
-                    int32_t remaining = (int32_t)((uint32_t)message->lParam - GetTickCount());
-                    if (remaining <= 0 || remaining > 1000) result = TouchBusy;
-                    if (action >= AssistPoll && (remaining < 400 || GetForegroundWindow() != message->hwnd)) result = TouchBusy;
+                    end_sample();
+                    /* Only item use has a side effect in this callback.
+                       The phone bounds the complete round trip for aiming,
+                       without mixing clocks from two emulated processes. */
+                    if (result == TouchApplied && icon &&
+                        !timely_input(action, (DWORD)message->lParam, started, input_millis()))
+                        result = TouchLate;
+                    if (GetForegroundWindow() != message->hwnd) result = TouchFocus;
                     if (result == TouchApplied && aim) SetPropW(message->hwnd, TOUCH_AIM, (HANDLE)(uintptr_t)aim);
                     if (result == TouchApplied && icon) {
                         typedef void (__attribute__((thiscall)) *UseItem)(void*);
                         ((UseItem)(image + 0x380e0))((void*)icon);
                     }
-                }
+                } else end_sample();
             }
             SetPropW(message->hwnd, TOUCH_RESULT, (HANDLE)(uintptr_t)result);
         }
