@@ -64,7 +64,7 @@ final class RuntimeSession {
     }
 
     void sendAction(int action) throws IOException {
-        if (action < 1 || action > 3) throw new IllegalArgumentException("Invalid game control.");
+        if (action < 1 || action > 12) throw new IllegalArgumentException("Invalid game control.");
         synchronized (monitor) {
             if (ended || inputClosed || step == null || !step.action.equals("play") || step.result != null)
                 throw new IOException("Game controls are not ready.");
@@ -83,23 +83,31 @@ final class RuntimeSession {
     void join() throws InterruptedException { reader.join(3000); }
 
     private void capture() {
-        StringBuilder line = new StringBuilder();
+        byte[] line = new byte[1024];
+        int length = 0;
         boolean clipped = false;
         try (InputStream input = process.getInputStream()) {
             byte[] block = new byte[8192]; int count;
             while ((count = input.read(block)) != -1) {
                 synchronized (monitor) {
                     for (int i = 0; i < count; i++) {
-                        int value = block[i] & 255;
-                        if (step != null && step.result == null) step.append(block[i]);
-                        if (value == '\n') {
-                            if (!clipped) accept(line.toString());
-                            line.setLength(0);
-                            clipped = false;
-                        } else if (value != '\r') {
-                            if (line.length() < 1024) line.append((char)value);
-                            else clipped = true;
+                        boolean recording = step != null && step.result == null;
+                        if (!clipped && length == line.length && block[i] != '\n') {
+                            if (recording) step.append(line, length);
+                            clipped = true;
                         }
+                        if (clipped) {
+                            if (recording) step.append(block[i]);
+                        } else if (block[i] == '\n') {
+                            int chars = length > 0 && line[length-1] == '\r' ? length-1 : length;
+                            String event = new String(line, 0, chars, StandardCharsets.ISO_8859_1);
+                            if (recording && !event.startsWith("AARDVARK_TOUCH_AIM ")) {
+                                step.append(line, length);
+                                step.append((byte)'\n');
+                            }
+                            accept(event);
+                        } else line[length++] = block[i];
+                        if (block[i] == '\n') { length = 0; clipped = false; }
                     }
                     if (step != null) step.publish(false);
                 }
@@ -108,7 +116,10 @@ final class RuntimeSession {
             synchronized (monitor) { failure = error; }
         } finally {
             synchronized (monitor) {
-                if (step != null) step.publish(true);
+                if (step != null) {
+                    if (!clipped && length != 0 && step.result == null) step.append(line, length);
+                    step.publish(true);
+                }
                 ended = true;
                 monitor.notifyAll();
             }
@@ -137,11 +148,25 @@ final class RuntimeSession {
         final File log;
         final byte[] ring = new byte[262144];
         int position, length;
+        boolean dirty;
         long published;
         Integer result;
 
         Step(String action, File log) { this.action = action; this.log = log; }
-        void append(byte value) { ring[position] = value; position = (position + 1) % ring.length; length = Math.min(ring.length, length + 1); }
+        void append(byte value) {
+            ring[position] = value;
+            position = (position + 1) % ring.length;
+            length = Math.min(ring.length, length + 1);
+            dirty = true;
+        }
+        void append(byte[] line, int count) {
+            int first = Math.min(count, ring.length - position);
+            System.arraycopy(line, 0, ring, position, first);
+            System.arraycopy(line, first, ring, 0, count - first);
+            position = (position + count) % ring.length;
+            length = Math.min(ring.length, length + count);
+            dirty = true;
+        }
         byte[] bytes() {
             byte[] value = new byte[length];
             if (length < ring.length) System.arraycopy(ring, 0, value, 0, length);
@@ -153,8 +178,12 @@ final class RuntimeSession {
         }
         void publish(boolean force) {
             long now = System.nanoTime();
-            if (!force && now - published < 2000000000L) return;
-            try (FileOutputStream output = new FileOutputStream(log)) { output.write(bytes()); }
+            if (!force && (!dirty || now - published < 2000000000L)) return;
+            try (FileOutputStream output = new FileOutputStream(log)) {
+                if (length == ring.length) output.write(ring, position, length - position);
+                output.write(ring, 0, position);
+                dirty = false;
+            }
             catch (IOException ignored) { }
             published = now;
         }

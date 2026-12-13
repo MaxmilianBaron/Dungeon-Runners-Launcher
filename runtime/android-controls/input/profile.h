@@ -5,7 +5,9 @@
 
 #define TOUCH_MESSAGE L"Aardvark.Touch.1"
 #define TOUCH_RESULT L"Aardvark.Touch.Result"
+#define TOUCH_AIM L"Aardvark.Touch.Aim"
 #define TOUCH_MAGIC 0x41524400
+enum { AssistPoll = 4, AssistBegin = 12 };
 
 enum TouchResult { TouchApplied = 1, TouchUnavailable, TouchBusy, TouchUnsupported, TouchEmpty };
 
@@ -27,20 +29,24 @@ static uintptr_t pointer(uintptr_t address) {
     return read_value(address, &value, sizeof(value)) ? value : 0;
 }
 
+static int matches_code(uintptr_t base, const CodeRange *ranges, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        uint8_t bytes[2048];
+        if (ranges[i].size > sizeof(bytes) || !read_value(base + ranges[i].address, bytes, ranges[i].size)) return 0;
+        uint32_t hash = 2166136261u;
+        for (unsigned j = 0; j < ranges[i].size; j++) hash = (hash ^ bytes[j]) * 16777619u;
+        if (hash != ranges[i].hash) return 0;
+    }
+    return 1;
+}
+
 static int supported(uintptr_t base) {
     if (base != 0x400000 || (pointer(base) & 0xffff) != IMAGE_DOS_SIGNATURE) return 0;
     uintptr_t header = pointer(base + 0x3c);
     if (header > 4096 || pointer(base + header) != IMAGE_NT_SIGNATURE) return 0;
     WORD architecture;
     if (!read_value(base + header + 4, &architecture, 2) || architecture != IMAGE_FILE_MACHINE_I386) return 0;
-    for (unsigned i = 0; i < sizeof(profile) / sizeof(profile[0]); i++) {
-        uint8_t bytes[2048];
-        if (profile[i].size > sizeof(bytes) || !read_value(base + profile[i].address, bytes, profile[i].size)) return 0;
-        uint32_t hash = 2166136261u;
-        for (unsigned j = 0; j < profile[i].size; j++) hash = (hash ^ bytes[j]) * 16777619u;
-        if (hash != profile[i].hash) return 0;
-    }
-    return 1;
+    return matches_code(base, profile, sizeof(profile) / sizeof(profile[0]));
 }
 
 static uintptr_t find_icon(uintptr_t base, uintptr_t node, uintptr_t label, unsigned depth, unsigned *budget) {
@@ -56,9 +62,7 @@ static uintptr_t find_icon(uintptr_t base, uintptr_t node, uintptr_t label, unsi
     return 0;
 }
 
-static enum TouchResult select_icon(uintptr_t base, unsigned action, uintptr_t *result) {
-    *result = 0;
-    if (action < 1 || action > 3) return TouchUnavailable;
+static enum TouchResult world_ready(uintptr_t base) {
     uintptr_t ui = pointer(base + 0x5314b0);
     if (!ui || !(pointer(ui + 0xb4) & 8)) return TouchUnavailable;
     uintptr_t zone = pointer(ui + 0x1b4), avatar = pointer(zone + 0xf8);
@@ -71,6 +75,15 @@ static enum TouchResult select_icon(uintptr_t base, unsigned action, uintptr_t *
     }
     uintptr_t chat = pointer(ui + 0x21c), prompt = pointer(ui + 0x268);
     if ((chat && (pointer(chat + 0x20c) & 255)) || (prompt && (pointer(prompt + 0x179) & 255))) return TouchBusy;
+    return TouchApplied;
+}
+
+static enum TouchResult select_icon(uintptr_t base, unsigned action, uintptr_t *result) {
+    *result = 0;
+    if (action < 1 || action > 3) return TouchUnavailable;
+    enum TouchResult ready = world_ready(base);
+    if (ready != TouchApplied) return ready;
+    uintptr_t ui = pointer(base + 0x5314b0);
     uintptr_t list = pointer(ui + 0x234);
     if (pointer(list) != base + 0x44b150) return TouchUnavailable;
     uintptr_t label = pointer(list + 0x1ac + (action - 1) * 4);

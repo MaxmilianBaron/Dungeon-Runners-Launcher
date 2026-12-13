@@ -15,13 +15,14 @@ final class RuntimeStatus {
     private static final Pattern COMPLETE = Pattern.compile("ZoneLoadTime: ([0-9]{1,10})");
     private static final Pattern OBSERVER = Pattern.compile("AARDVARK_GAME_WAIT_STATUS (monitoring|modules|suspend|context|stack|resume|threads|complete|failed) ([0-9]{1,10})");
     private final File game;
+    private File observedGame;
     private final long started;
     private final ArrayDeque<String> samples = new ArrayDeque<>();
     private final ArrayDeque<String> waits = new ArrayDeque<>();
     private File currentLog;
     private long waitModified = -1, waitLength = -1;
     private long logModified = -1, logLength = -1;
-    private String progress = "No current game progress recorded";
+    private volatile String progress = "No current game progress recorded";
     private String mappingError = "none recorded";
     private String observer = "No status received";
     private final RuntimeReportStore saved;
@@ -30,12 +31,20 @@ final class RuntimeStatus {
 
     RuntimeStatus(File game, File reports, long started) {
         this.game = game;
+        observedGame = game;
         this.started = started;
         saved = new RuntimeReportStore(reports);
         shared = new RuntimeReportStore(new File(game, "logs"));
     }
 
     String latest() { return latest; }
+
+    synchronized void observeGame(File folder) {
+        observedGame = folder;
+        currentLog = null;
+    }
+
+    boolean preparingShaders() { return progress.startsWith("Preparing shader "); }
 
     synchronized void readWaits(File file) {
         try {
@@ -107,8 +116,8 @@ final class RuntimeStatus {
 
     private void refreshProgress() {
         try {
-            File folder = new File(game, "logs").getCanonicalFile();
-            if (!folder.equals(new File(game.getCanonicalFile(), "logs"))) return;
+            File folder = new File(observedGame, "logs").getCanonicalFile();
+            if (!folder.equals(new File(observedGame.getCanonicalFile(), "logs"))) return;
             File[] files = folder.listFiles((parent, name) -> name.matches("DungeonRunners(?:-[0-9]{1,3})?\\.log"));
             if (files == null) return;
             File selected = null;

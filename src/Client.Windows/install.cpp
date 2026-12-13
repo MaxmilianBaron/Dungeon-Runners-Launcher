@@ -65,7 +65,7 @@ Bytes prepare_client(const Bytes& image) {
     const auto profiles=parse(resource(102)); if(compatible(image,profiles.at("installed"))) return image;
     require(compatible(image,profiles.at("legacy")),"The game executable contains incompatible changes. It was preserved.");
     Bytes out=image; auto set=[&](size_t offset,uint32_t value) { for(size_t i=0;i<4;i++)out.at(offset+i)=static_cast<unsigned char>(value>>(8*i)); };
-    set(0x278,0xD79FD); set(0x2FED11,0x9029E0); out.at(0x2FED17)=28; std::fill(out.begin()+0x4C95B0,out.begin()+0x4C95C8,0);
+    set(0x278,0xD79FD); set(0x2FED11,0x9029E0); out.at(0x2FED17)=28; std::fill(out.begin()+0x4C95B0,out.begin()+0x4C95C8,Bytes::value_type{});
     const char name[]=".\\DungeonRunnersLauncher.exe"; std::copy(name,name+sizeof name,out.begin()+0x5019E0); require(compatible(out,profiles.at("installed")),"Client entry-point verification failed."); return out;
 }
 class Lock {
@@ -195,12 +195,12 @@ void windows_media(const Progress& progress) {
     try{needed=direct_sound_needs_resampler(read(under(system_path,"dsound.dll"),4194304));}catch(const std::exception&){}
     if(!needed)return;
 
-    OSVERSIONINFOW os{};os.dwOSVersionInfoSize=sizeof os;
+    const auto& os=windows_version();
     using ProductInfo=BOOL (WINAPI*)(DWORD,DWORD,DWORD,DWORD,PDWORD);
     FARPROC address=GetProcAddress(GetModuleHandleW(L"kernel32.dll"),"GetProductInfo");
     ProductInfo product_info=nullptr;std::memcpy(&product_info,&address,sizeof product_info);
     DWORD edition=0;
-    if(!GetVersionExW(&os)||os.dwMajorVersion<10||!product_info||!product_info(10,0,0,0,&edition)||!media_pack_edition(edition))
+    if(os.dwMajorVersion<10||!product_info||!product_info(10,0,0,0,&edition)||!media_pack_edition(edition))
         throw windows_audio_file_missing();
 
     const Path windows=directory(system_path);
@@ -257,7 +257,7 @@ void requirements(const Path& root,const Progress& progress) {
             pinned.open(output);
             require(file_hash(output)==item.second,"A DirectX setup component failed verification.");
         }
-        OSVERSIONINFOW os{};os.dwOSVersionInfoSize=sizeof os;GetVersionExW(&os);
+        const auto& os=windows_version();
         code=start(under(selected,"DXSETUP.exe"),{L"/silent"},selected,true,os.dwMajorVersion>=6);
     } catch(...) {
         if(exists(stage))try{remove_tree(stage);}catch(...){}

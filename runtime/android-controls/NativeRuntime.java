@@ -22,13 +22,20 @@ final class NativeRuntime {
     boolean gpu;
     boolean nativeGraphics;
     boolean serialGraphics;
+    boolean fastArm;
     ShaderCache shaders;
     boolean shadersReady;
+    final boolean lowMemory;
+    GameCodeCache privateGame;
+    String textureMode = "Original";
     final List<String> executableBindings = new ArrayList<>();
     final List<String> requirementBindings = new ArrayList<>();
 
     NativeRuntime(Context context, String gamePath, String selected) throws Exception {
         this.context = context;
+        android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+        context.getSystemService(android.app.ActivityManager.class).getMemoryInfo(info);
+        lowMemory = LowMemoryTextures.enabled(info.totalMem);
         profile = RuntimeProfile.select(android.os.Build.VERSION.SDK_INT, android.os.Build.SUPPORTED_ABIS, selected);
         if (gamePath == null) throw new IOException("The game installation folder is missing.");
         game = new File(gamePath).getCanonicalFile();
@@ -226,7 +233,7 @@ final class NativeRuntime {
         return RuntimeCheckCache.identity(platform, files.toArray(new File[0]));
     }
 
-    String graphicsIdentity() throws Exception { return RuntimeCheckCache.identity(checkIdentity() + ":" + gpu + ":" + nativeGraphics + ":" + serialGraphics + ":" + profile.softwareDriver()); }
+    String graphicsIdentity() throws Exception { return RuntimeCheckCache.identity(checkIdentity() + ":" + gpu + ":" + nativeGraphics + ":" + serialGraphics + ":" + fastArm + ":" + profile.softwareDriver()); }
 
     String renderer() { return !gpu ? "software" : nativeGraphics ? "OpenGL ES (VirGL/native)" : "Vulkan (VirGL/ANGLE)"; }
 
@@ -360,6 +367,31 @@ final class NativeRuntime {
         shadersReady = true;
     }
 
+    void prepareMobileGame(String renderingSetting) throws Exception {
+        if (!lowMemory || !shadersReady || privateGame != null) return;
+        GameRuntimeActivity.message("Preparing low-memory graphics…");
+        File folder = new File(base, "compact-game");
+        MobilePackage compact = new MobilePackage(folder, LowMemoryTextures.limitFor(renderingSetting));
+        try {
+            if (!compact.prepare(new File(base, "package-data/game.pkg"), shaders.index(), clientHash)) {
+                textureMode = "Original (cache unavailable)";
+                return;
+            }
+        } catch (InterruptedIOException cancelled) {
+            throw cancelled;
+        } catch (IOException unavailable) {
+            textureMode = "Original (cache verification failed)";
+            android.util.Log.w("DungeonRuntime", "Cannot prepare low-memory graphics", unavailable);
+            return;
+        }
+        GameCodeCache staged = new GameCodeCache(folder);
+        if (!staged.stage(game, clientHash)) return;
+        privateGame = staged;
+        textureMode = compact.description;
+    }
+
+    File workingGame() { return privateGame == null ? game : privateGame.folder; }
+
     private void link(String name, String value) throws Exception {
         File destination = child(root, name);
         destination.getParentFile().mkdirs();
@@ -375,8 +407,7 @@ final class NativeRuntime {
 
     ProcessBuilder command(String... task) {
         ArrayList<String> args = new ArrayList<>(Arrays.asList(new File(libraries, "libproot.so").getPath(), "--kill-on-exit", "--link2symlink", "-0", "-r", root.getPath(),
-            "-b", "/dev", "-b", "/proc", "-b", "/system", "-b", "/apex", "-b", libraries.getPath(), "-b", game.getPath() + ":/root/game",
-            "-b", new File(base, "package-data/game.pkg").getPath() + ":/root/game/game.pkg", "-b", (shadersReady ? shaders.index() : new File(base, "package-data/game.pki")).getPath() + ":/root/game/game.pki",
+            "-b", "/dev", "-b", "/proc", "-b", "/system", "-b", "/apex", "-b", libraries.getPath(), "-b", workingGame().getPath() + ":/root/game",
             "-b", base.getPath() + ":/runtime", "-b", new File(root, "tmp").getPath() + ":/tmp", "-w", "/root/game",
             "/system/bin/env", "-i", "HOME=/root", "PATH=/usr/local/bin:/usr/bin:/bin:/system/bin", "LANG=C.UTF-8", "TMPDIR=/tmp",
             "DISPLAY=:7", "WINEPREFIX=/root/.wine", "WINEARCH=" + profile.wineArch(), "WINE_ANDROID_IMAGE_COPY=1", "BOX86_LOG=0", "BOX86_DYNAREC=1", "BOX86_LD_LIBRARY_PATH=/opt/aardvark/wine/lib",
@@ -384,9 +415,14 @@ final class NativeRuntime {
             "LIBGL_ALWAYS_SOFTWARE=1", "GALLIUM_DRIVER=" + (gpu ? "virpipe" : profile.softwareDriver()), "VTEST_SOCKET_NAME=/tmp/.aardvark-gpu", "LP_NUM_THREADS=2", "WINEDLLOVERRIDES=mscoree,mshtml=;winemenubuilder.exe=d;d3d9=b;d3dx9_31,d3dx9_40=n,b",
             "WINEDEBUG=-all,err+all", "WINELOADER=/usr/local/bin/aardvark-wine", "WINESERVER=/usr/local/bin/aardvark-wineserver"));
         if (new File("/linkerconfig").isDirectory()) args.addAll(1, Arrays.asList("-b", "/linkerconfig"));
+        if (privateGame == null) args.addAll(args.indexOf("-w"), Arrays.asList(
+            "-b", new File(base, "package-data/game.pkg").getPath() + ":/root/game/game.pkg",
+            "-b", (shadersReady ? shaders.index() : new File(base, "package-data/game.pki")).getPath() + ":/root/game/game.pki"));
         for (String binding : executableBindings) args.addAll(1, Arrays.asList("-b", binding));
         for (String binding : requirementBindings) args.addAll(args.indexOf("-w"), Arrays.asList("-b", binding));
         args.add("WINE_D3D_CONFIG=csmt=" + (serialGraphics ? "0" : "1"));
+        if (fastArm) args.addAll(Arrays.asList("mesa_glthread=true", "vblank_mode=0"));
+        if (lowMemory) args.addAll(Arrays.asList("MALLOC_ARENA_MAX=2", "MALLOC_TRIM_THRESHOLD_=131072"));
         args.addAll(Arrays.asList(task));
         args.addAll(0, Arrays.asList(new File(libraries, "libtalloc.so").getPath()
             + ":" + new File(libraries, "libandroid-shmem.so").getPath(), libraries.getPath()));

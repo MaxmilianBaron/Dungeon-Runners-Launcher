@@ -36,9 +36,8 @@ bool arm_windows() {
     USHORT process = 0, machine = 0;
     require(detect(GetCurrentProcess(), &process, &machine) != 0, "Windows could not identify the processor architecture.");
     if (machine != 0xaa64) return false;
-    OSVERSIONINFOW version{};
-    version.dwOSVersionInfoSize = sizeof version;
-    return GetVersionExW(&version) && version.dwMajorVersion >= 10 && version.dwBuildNumber >= 22000;
+    const auto& version = windows_version();
+    return version.dwMajorVersion >= 10 && version.dwBuildNumber >= 22000;
 }
 
 std::optional<Path> read_layer(HKEY key, const Path& path, bool strict) {

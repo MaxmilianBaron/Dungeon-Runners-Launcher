@@ -15,6 +15,7 @@ const string statePath = ".dr-client/manifest.json";
 const string dataPath = "game.pkg";
 try
 {
+    await VerifyResume(scratch);
     var before = await Release("1.0.0", "first data");
     var after = await Release("1.0.1", "replacement data");
     var installer = new Installer(publicKey, CheckRoot);
@@ -132,6 +133,43 @@ async Task CheckLauncherReplacement()
     try { await LauncherReplacement.RecoverAsync(root); }
     catch (IOException error) when (error.Message.Contains("backup was preserved", StringComparison.Ordinal)) { rejected = true; }
     Check(rejected && File.Exists(pending) && File.ReadAllBytes(target).SequenceEqual(edited), "Recovery replaced an unknown launcher.");
+}
+
+static async Task VerifyResume(string directory)
+{
+    byte[] data = [1, 2, 3, 4, 5];
+    var package = new ClientPackage("test.zip", "https://example.invalid/file", data.Length,
+        Convert.ToHexStringLower(SHA256.HashData(data)), []);
+    var cache = SafeFiles.Under(directory, "download");
+    var partial = SafeFiles.Under(cache, package.Sha256 + ".part");
+    var handler = new ResumeHandler(data);
+    using var downloads = new Downloads(handler);
+    Task<string> Download() => downloads.VerifiedFileAsync(package, cache, null, default, url => new Uri(url));
+    try { await Download(); throw new Exception("Accepted a truncated stream."); }
+    catch (EndOfStreamException) { }
+    Check(File.ReadAllBytes(partial).SequenceEqual(data[..2]), "The partial download was lost.");
+    var result = await Download();
+    Check(File.ReadAllBytes(result).SequenceEqual(data) && !File.Exists(partial), "Range fallback failed.");
+    Check(await Download() == result && handler.Calls == 3, "The verified package was downloaded twice.");
+    using var output = new MemoryStream();
+    try { await Downloads.CopyLimitedAsync(new MemoryStream(data), output, 3, null, default); throw new Exception("Oversized copy succeeded."); }
+    catch (InvalidDataException) { }
+    Check(output.Length <= 3, "The copy limit was exceeded.");
+}
+
+sealed class ResumeHandler(byte[] data) : HttpMessageHandler
+{
+    public int Calls { get; private set; }
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        var offset = request.Headers.Range?.Ranges.Single().From ?? 0;
+        if (offset != (Calls == 1 ? 2 : 0)) throw new Exception("Unexpected range.");
+        ++Calls;
+        if (Calls == 2) return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.RequestedRangeNotSatisfiable));
+        var response = new HttpResponseMessage { Content = new ByteArrayContent(Calls == 1 ? data[..2] : data) };
+        response.Content.Headers.ContentLength = null;
+        return Task.FromResult(response);
+    }
 }
 
 sealed record ReleaseFixture(string Archive, byte[] Manifest, byte[] Data);

@@ -177,7 +177,7 @@ final class ShaderCache {
         return file;
     }
 
-    private static void atomic(File file, byte[] bytes) throws IOException {
+    static void atomic(File file, byte[] bytes) throws IOException {
         File pending = new File(file.getPath() + ".pending");
         try {
             try (FileOutputStream output = new FileOutputStream(pending)) { output.write(bytes); output.getFD().sync(); }
@@ -185,14 +185,14 @@ final class ShaderCache {
         } finally { Files.deleteIfExists(pending.toPath()); }
     }
 
-    private static byte[] read(File file, int limit) throws IOException {
+    static byte[] read(File file, int limit) throws IOException {
         if (!file.isFile() || file.length() < 1 || file.length() > limit) throw new IOException("Invalid shader cache file size.");
         byte[] bytes = Files.readAllBytes(file.toPath());
         if (bytes.length > limit) throw new IOException("Shader cache file changed.");
         return bytes;
     }
 
-    private static byte[] inflate(byte[] bytes, int limit) throws IOException {
+    static byte[] inflate(byte[] bytes, int limit) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (InflaterInputStream input = new InflaterInputStream(new ByteArrayInputStream(bytes))) {
             byte[] block = new byte[8192]; int count;
@@ -204,7 +204,7 @@ final class ShaderCache {
         return output.toByteArray();
     }
 
-    private static byte[] compress(byte[] bytes) throws IOException {
+    static byte[] compress(byte[] bytes) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (DeflaterOutputStream compressed = new DeflaterOutputStream(output)) { compressed.write(bytes); }
         return output.toByteArray();

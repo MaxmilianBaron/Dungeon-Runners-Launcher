@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include <cstring>
 #include "application_control_help.h"
 
 extern "C" int mbedtls_hardware_poll(void*, unsigned char* output, size_t len, size_t* olen) {
@@ -13,6 +14,23 @@ extern "C" int mbedtls_hardware_poll(void*, unsigned char* output, size_t len, s
 }
 
 namespace dr {
+namespace {
+    // Keep the same manifest-aware version view on every Windows code path,
+    // including systems too old for the version helper APIs.
+    const OSVERSIONINFOW detectedVersion = [] {
+        OSVERSIONINFOW value{};
+        value.dwOSVersionInfoSize = sizeof value;
+        using Query = BOOL (WINAPI*)(LPOSVERSIONINFOW);
+        Query query = nullptr;
+        const auto address = GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetVersionExW");
+        static_assert(sizeof query == sizeof address);
+        std::memcpy(&query, &address, sizeof query);
+        if (!query || !query(&value)) return OSVERSIONINFOW{};
+        return value;
+    }();
+}
+const OSVERSIONINFOW& windows_version() { return detectedVersion; }
+
 volatile LONG cancelled = 0;
 const char* feed = "https://github.com/MaxmilianBaron/Dungeon-Runners-Launcher/releases/latest/download/client-manifest.json";
 const char* public_key = "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEK1P0wmYpLnaSqy2n3ZpSizpThY+7\nNMtp63AHWIyaOygW925LUKp5R565fG01fi2ucWsAa+ZS/nfrH7kGHbSXfw==\n-----END PUBLIC KEY-----\n";

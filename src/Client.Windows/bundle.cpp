@@ -120,9 +120,8 @@ int dispatch(const std::vector<Path>& args) {
     if(args.size()==2&&args[0]==L"--verify-feed") { Json data=manifest(download(feed,131072));write(args[1],json_bytes(Json({{"version",data.at("version")},{"signatureVerified",true},{"tlsMinimum","1.2"},{"packages",data.at("packages").size()}}),2));return 0; }
     if(args.size()==2&&args[0]==L"--licenses") {write(args[1],resource(103));return 0;}
     if (args.size() == 2 && args[0] == L"--detect") {
-        OSVERSIONINFOW os{};
-        os.dwOSVersionInfoSize = sizeof os;
-        require(GetVersionExW(&os) != 0, "Cannot detect Windows version.");
+        const auto& os = windows_version();
+        require(os.dwMajorVersion != 0, "Cannot detect Windows version.");
         SYSTEM_INFO system{};
         GetNativeSystemInfo(&system);
         Json details = {{"windowsMajor",os.dwMajorVersion},{"windowsMinor",os.dwMinorVersion},

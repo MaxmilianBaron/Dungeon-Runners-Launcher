@@ -1,0 +1,177 @@
+package com.termux.x11;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.zip.Adler32;
+
+import static com.termux.x11.LowMemoryTextures.get;
+import static com.termux.x11.LowMemoryTextures.put;
+
+/** Derived only from the verified game and shader caches. The installer owns the originals. */
+final class MobilePackage {
+    final File data, index;
+    private final File ready;
+    private final int textureLimit;
+    private static final int MIB = 1024 * 1024;
+    private static final int RECORD = 44;
+    String description;
+
+    MobilePackage(File folder) { this(folder, 128); }
+
+    MobilePackage(File folder, int textureLimit) {
+        this.textureLimit = textureLimit;
+        data = new File(folder, "game.pkg");
+        index = new File(folder, "game.pki");
+        ready = new File(folder, "ready");
+    }
+
+    boolean prepare(File original, File sourceIndex, String gameIdentity) throws Exception {
+        File folder = data.getParentFile();
+        if (!folder.mkdirs() && !folder.isDirectory()) return false;
+        byte[] source = ShaderCache.read(sourceIndex, 2 * MIB);
+        String identity = (textureLimit == 128 ? "1-" : "2-" + textureLimit + "-") + gameIdentity + "-" + ShaderCache.hash(source);
+        if (ready.isFile() && ready.length() > 0 && ready.length() < 1024 && data.isFile() && index.isFile()) {
+            String[] fields = new String(Files.readAllBytes(ready.toPath()), StandardCharsets.US_ASCII).split("\n");
+            if (fields.length == 5 && fields[0].equals(identity) && fields[1].equals(Long.toString(data.length()))
+                && fields[2].equals(sha256(data)) && fields[3].equals(sha256(index))) {
+                description = fields[4];
+                return true;
+            }
+        }
+        File pending = new File(folder, "game.pkg.pending");
+        Files.deleteIfExists(pending.toPath());
+        if (folder.getUsableSpace() < original.length() + 128L * MIB) return false;
+        if (source.length < 25 || get(source, 0) != 3 || get(source, 4) != 1 || original.length() > Integer.MAX_VALUE)
+            throw new IOException("Unsupported package format.");
+        byte[] records = ShaderCache.inflate(Arrays.copyOfRange(source, 24, source.length), 8 * MIB);
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try {
+            try (DataInputStream input = new DataInputStream(new BufferedInputStream(new FileInputStream(original), 131072));
+                 FileOutputStream file = new FileOutputStream(pending);
+                 OutputStream out = new BufferedOutputStream(new DigestOutputStream(file, digest), 131072);
+                 LowMemoryTextures textures = new LowMemoryTextures(textureLimit)) {
+                byte[] id = new byte[16];
+                input.readFully(id);
+                if (!Arrays.equals(id, Arrays.copyOfRange(source, 8, 24))) throw new IOException("Package identity differs.");
+                out.write(id);
+                repack(input, out, original.length(), records, textures);
+                if (textures.count == 0) return false;
+                description = textures.count + " textures, " + textureLimit + "px, " + textures.savedBytes / MIB + " MiB smaller across package";
+                out.flush();
+                file.getFD().sync();
+            }
+            ByteArrayOutputStream packed = new ByteArrayOutputStream();
+            packed.write(source, 0, 24);
+            packed.write(ShaderCache.compress(records));
+            byte[] updated = packed.toByteArray();
+            cancelled();
+            Files.deleteIfExists(ready.toPath());
+            Files.move(pending.toPath(), data.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            ShaderCache.atomic(index, updated);
+            String stamp = identity + "\n" + data.length() + "\n" + hex(digest.digest()) + "\n" +
+                ShaderCache.hash(updated) + "\n" + description;
+            ShaderCache.atomic(ready, stamp.getBytes(StandardCharsets.US_ASCII));
+            return true;
+        } finally { Files.deleteIfExists(pending.toPath()); }
+    }
+
+    private static void repack(DataInputStream input, OutputStream out, long length, byte[] records,
+                               LowMemoryTextures textures) throws IOException {
+        if (records.length < 88) throw new IOException("Missing package table.");
+        int count = 0, first = 0, last = 0;
+        for (int type = 0; type < 21; type++) {
+            int amount = get(records, type * 4);
+            if (amount < 0 || amount > 100000 - count) throw new IOException("Invalid group size.");
+            if (type == 2) { first = 84 + count * RECORD; last = first + amount * RECORD; }
+            count += amount;
+        }
+        int strings = 88 + count * RECORD;
+        if (strings > records.length || get(records, strings - 4) != records.length - strings)
+            throw new IOException("Invalid package string table.");
+        // Original records are grouped by type, and precompiled effects are appended out of order.
+        long[] order = new long[count];
+        for (int i = 0; i < count; i++) {
+            int row = 84 + i * RECORD;
+            order[i] = ((long)get(records, row + 12) << 32) | row;
+        }
+        Arrays.sort(order);
+        byte[] buffer = new byte[2 * MIB];
+        Adler32 checksum = new Adler32();
+        int at = 16, written = 16;
+        for (long entry : order) {
+            cancelled();
+            int row = (int)entry, offset = (int)(entry >> 32), size = get(records, row + 8);
+            if (offset < at || size <= 0 || offset + (long)size > length)
+                throw new IOException("Invalid or overlapping package range.");
+            skip(input, offset - at);
+            at = offset + size;
+            put(records, row + 12, written);
+            if (row >= first && row < last && size <= buffer.length) {
+                int name = get(records, row);
+                if (name < 0 || name >= records.length - strings) throw new IOException("Invalid texture name.");
+                int begin = strings + name, end = begin;
+                while (end < records.length && records[end] != 0 && end - begin <= 1024) end++;
+                if (end == records.length || records[end] != 0) throw new IOException("Invalid texture name length.");
+                input.readFully(buffer, 0, size);
+                checksum.reset();
+                checksum.update(buffer, 0, size);
+                if ((int)checksum.getValue() != get(records, row + 4)) throw new IOException("Texture checksum differs.");
+                int small = textures.reduce(new String(records, begin, end - begin, StandardCharsets.UTF_8),
+                    buffer, size, get(records, row + 16), get(records, row + 20));
+                if (small > 0) {
+                    checksum.reset();
+                    checksum.update(buffer, 0, small);
+                    size = small;
+                    put(records, row + 4, (int)checksum.getValue());
+                    put(records, row + 8, size);
+                    put(records, row + 16, textures.decodedSize);
+                }
+                out.write(buffer, 0, size);
+            } else {
+                for (int left = size; left > 0; ) {
+                    int n = Math.min(buffer.length, left);
+                    input.readFully(buffer, 0, n);
+                    out.write(buffer, 0, n);
+                    left -= n;
+                }
+            }
+            written = Math.addExact(written, size);
+        }
+    }
+
+    private static void skip(DataInputStream input, int bytes) throws IOException {
+        while (bytes > 0) {
+            int skipped = input.skipBytes(bytes);
+            if (skipped <= 0) throw new EOFException();
+            bytes -= skipped;
+        }
+    }
+
+    static String sha256(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] buffer = new byte[131072];
+        try (InputStream source = new FileInputStream(file)) {
+            int n;
+            while ((n = source.read(buffer)) != -1) {
+                cancelled();
+                digest.update(buffer, 0, n);
+            }
+        }
+        return hex(digest.digest());
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder text = new StringBuilder(64);
+        for (byte b : bytes) text.append(Integer.toHexString((b & 255) + 256).substring(1));
+        return text.toString();
+    }
+
+    static void cancelled() throws InterruptedIOException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Game preparation cancelled.");
+    }
+}

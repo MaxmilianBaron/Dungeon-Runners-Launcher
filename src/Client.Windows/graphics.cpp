@@ -177,7 +177,7 @@ bool graphics_arm64(){
     USHORT process=0,native=0;if(query&&query(GetCurrentProcess(),&process,&native))return native==0xaa64;
     SYSTEM_INFO info{};GetNativeSystemInfo(&info);return info.wProcessorArchitecture==12;
 }
-bool graphics_supported(){OSVERSIONINFOW os{};os.dwOSVersionInfoSize=sizeof os;return GetVersionExW(&os)&&os.dwMajorVersion>=10&&graphics_arm64();}
+bool graphics_supported(){return windows_version().dwMajorVersion>=10&&graphics_arm64();}
 bool graphics_enabled(const Path& root){auto mode=graphics_mode(root);return graphics_supported()&&mode!=GraphicsMode::Standard;}
 bool graphics_pending(const Path& root){return exists(under(root,graphics_journal));}
 void recover_graphics(const Path& root){recover_graphics_transaction(root);}

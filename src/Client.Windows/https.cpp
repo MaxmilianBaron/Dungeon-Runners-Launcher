@@ -102,14 +102,33 @@ static void download_to(const std::string& requested,const Path& target,uint64_t
         uint64_t total=headers.count("content-length")?number(headers.at("content-length"),10):0; require(total<=limit,"Download exceeds its allowed size.");
         HANDLE file=CreateFileW(target.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr); require(file!=INVALID_HANDLE_VALUE,"Cannot create download file.");
         try {
-            uint64_t done=0; unsigned char buffer[65536];
+            uint64_t done=0,reported=0;
+            DWORD last=0;
+            unsigned char buffer[65536];
             auto copy=[&](uint64_t count,bool exact) {
-                while(count) { size_t n=reader.get(buffer,static_cast<size_t>(std::min<uint64_t>(count,sizeof buffer))); if(!n) { require(!exact,"Download ended early."); break; } require(n<=limit-done,"Download exceeds its allowed size."); DWORD written; require(WriteFile(file,buffer,static_cast<DWORD>(n),&written,nullptr)&&written==n,"Cannot save download."); done+=n;count-=n; if(progress)progress("Downloading",done,total); }
+                while(count) {
+                    const size_t n=reader.get(buffer,static_cast<size_t>(std::min<uint64_t>(count,sizeof buffer)));
+                    if(!n) { require(!exact,"Download ended early."); break; }
+                    require(n<=limit-done,"Download exceeds its allowed size.");
+                    DWORD written;
+                    require(WriteFile(file,buffer,static_cast<DWORD>(n),&written,nullptr)&&written==n,"Cannot save download.");
+                    done+=n;
+                    count-=n;
+                    const DWORD now=GetTickCount();
+                    if(progress && (!reported || now-last>=80)) {
+                        progress("Downloading",done,total);
+                        last=now;
+                        reported=done;
+                    }
+                }
             };
             if(chunked) {
                 while(true) { auto line=reader.line(1024); auto semi=line.find(';'); uint64_t size=number(line.substr(0,semi),16); require(size<=limit-done,"Download exceeds its allowed size."); if(!size) { size_t tail=0; while(!(line=reader.line(8192)).empty()) { tail+=line.size(); require(tail<32768,"HTTP trailers are too large."); } break; } copy(size,true); require(reader.line(2).empty(),"Invalid chunk terminator."); }
             } else if(headers.count("content-length")) copy(total,true); else copy(limit+1,false);
-            require(FlushFileBuffers(file),"Cannot flush download."); CloseHandle(file); return;
+            require(FlushFileBuffers(file),"Cannot flush download.");
+            if(progress && reported!=done) progress("Downloading",done,total);
+            CloseHandle(file);
+            return;
         } catch(...) { CloseHandle(file); DeleteFileW(target.c_str()); throw; }
     }
     throw std::runtime_error("Too many download redirects.");

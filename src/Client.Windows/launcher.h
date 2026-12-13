@@ -37,6 +37,7 @@ extern volatile LONG cancelled;
 extern const char* feed;
 extern const char* public_key;
 void require(bool valid, const std::string& message);
+const OSVERSIONINFOW& windows_version();
 void check_cancelled();
 std::string utf8(const Path& text);
 Path wide(const std::string& text);

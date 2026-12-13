@@ -43,12 +43,13 @@ static DWORD WINAPI input(void *parameter) {
     HANDLE pipe = GetStdHandle(STD_INPUT_HANDLE);
     uint8_t action; DWORD count;
     while (ReadFile(pipe, &action, 1, &count, NULL) && count == 1) {
-        if (action < 1 || action > 3 || WaitForSingleObject(session->process, 0) != WAIT_TIMEOUT) continue;
+        if (action < 1 || action > AssistBegin || WaitForSingleObject(session->process, 0) != WAIT_TIMEOUT) continue;
         if (GetForegroundWindow() != session->window) {
             puts("AARDVARK_TOUCH_RESULT 2"); fflush(stdout); continue;
         }
         DWORD_PTR ignored;
         RemovePropW(session->window, TOUCH_RESULT);
+        RemovePropW(session->window, TOUCH_AIM);
 #ifdef AARDVARK_INPUT_TEST_ATTACH
         POINT before, after; GetCursorPos(&before);
 #endif
@@ -60,7 +61,11 @@ static DWORD WINAPI input(void *parameter) {
         unsigned result = (unsigned)(uintptr_t)GetPropW(session->window, TOUCH_RESULT);
         if (!result) { puts("AARDVARK_TOUCH_UNAVAILABLE"); fflush(stdout); break; }
         if (result == TouchUnsupported) { puts("AARDVARK_TOUCH_UNSUPPORTED"); fflush(stdout); break; }
-        printf("AARDVARK_TOUCH_RESULT %u\n", result); fflush(stdout);
+        if (action >= AssistPoll && result == TouchApplied) {
+            unsigned aim = (unsigned)(uintptr_t)RemovePropW(session->window, TOUCH_AIM);
+            printf("AARDVARK_TOUCH_AIM %u\n", aim);
+        } else printf("AARDVARK_TOUCH_RESULT %u\n", result);
+        fflush(stdout);
 #ifdef AARDVARK_INPUT_TEST_ATTACH
         GetCursorPos(&after);
         printf("Touch action %u result %u cursor %s\n", action, result,

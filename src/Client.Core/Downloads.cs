@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net;
 using System.Net.Http.Headers;
 
@@ -100,7 +101,7 @@ public sealed class Downloads : IDisposable
             File.Delete(partial);
             start = 0;
         }
-        using var response = await OpenAsync(package.Url, start, token, validate);
+        using var response = await OpenPackageAsync(package.Url, start, token, validate);
         response.EnsureSuccessStatusCode();
         if (response.StatusCode == HttpStatusCode.PartialContent)
         {
@@ -127,7 +128,9 @@ public sealed class Downloads : IDisposable
             await output.FlushAsync(token);
         }
         progress?.Report(new("Verifying download", package.Name));
-        if (new FileInfo(partial).Length != package.Size || await Catalog.HashAsync(partial, token) != package.Sha256)
+        if (new FileInfo(partial).Length < package.Size)
+            throw new EndOfStreamException("Download interrupted. Retry to resume.");
+        if (await Catalog.HashAsync(partial, token) != package.Sha256)
         {
             File.Delete(partial);
             throw new InvalidDataException("Download verification failed. Try again to download a fresh copy.");
@@ -136,23 +139,37 @@ public sealed class Downloads : IDisposable
         return target;
     }
 
+    private async Task<HttpResponseMessage> OpenPackageAsync(string url, long offset, CancellationToken token, Func<string, Uri> validate)
+    {
+        var response = await OpenAsync(url, offset, token, validate);
+        if (offset == 0 || response.StatusCode != HttpStatusCode.RequestedRangeNotSatisfiable) return response;
+        response.Dispose();
+        return await OpenAsync(url, 0, token, validate);
+    }
+
     public static async Task CopyLimitedAsync(Stream input, Stream output, long limit, Action<long>? progress, CancellationToken token)
     {
         using (input)
+        using (var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
-            var buffer = new byte[128 * 1024];
-            long written = 0;
-            while (true)
+            const int capacity = 128 * 1024;
+            var buffer = ArrayPool<byte>.Shared.Rent(capacity);
+            try
             {
-                using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                readTimeout.CancelAfter(TimeSpan.FromSeconds(45));
-                var read = await input.ReadAsync(buffer, readTimeout.Token);
-                if (read == 0) break;
-                written += read;
-                if (written > limit) throw new InvalidDataException("Download or archive exceeds its declared size.");
-                await output.WriteAsync(buffer.AsMemory(0, read), token);
-                progress?.Invoke(written);
+                long written = 0;
+                while (true)
+                {
+                    readTimeout.CancelAfter(TimeSpan.FromSeconds(45));
+                    var read = await input.ReadAsync(buffer.AsMemory(0, capacity), readTimeout.Token);
+                    readTimeout.CancelAfter(Timeout.Infinite);
+                    if (read == 0) break;
+                    if (read > limit - written) throw new InvalidDataException("Download or archive exceeds its declared size.");
+                    await output.WriteAsync(buffer.AsMemory(0, read), token);
+                    written += read;
+                    progress?.Invoke(written);
+                }
             }
+            finally { ArrayPool<byte>.Shared.Return(buffer); }
         }
     }
 

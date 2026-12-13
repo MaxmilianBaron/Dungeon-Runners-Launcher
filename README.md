@@ -29,7 +29,9 @@ Open the `DEB` installer on Ubuntu, Debian, Mint or Pop!_OS, or the `RPM` instal
 
 `Steam Deck`: `Desktop Mode`, `Proton`; use the `Steam Input Gamepad` template.
 
-`Android 9+`: universal `APK`, touch controls; desktop addons are unsupported.
+`Android 9+` uses a universal `APK` with touch controls. Desktop addons are unsupported.
+
+`More > Assist` starts optional Combat Assist for the current session. Select health or mana potions, basic attacks and skill slots. Clear basic attacks for skills only. Tap `Stop` or touch the game view to resume manual control.
 
 [MIT](LICENSE) · [Notices](NOTICE.txt)
 
