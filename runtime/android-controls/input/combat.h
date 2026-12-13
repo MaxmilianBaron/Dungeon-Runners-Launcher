@@ -185,8 +185,11 @@ static unsigned find_aim(uintptr_t base, CombatSession *s, uintptr_t ui, uintptr
     return best;
 }
 
-static int needs_refill(int32_t value, int32_t maximum, unsigned percent) {
-    return value >= 0 && maximum > 0 && (int64_t)value * 100 <= (int64_t)maximum * percent;
+/* The client stores current life and mana with eight fractional bits.
+   Maxima are whole points. Preserve the fractional part at the threshold. */
+static int needs_refill(int32_t current_q8, int32_t max_points, unsigned percent) {
+    return current_q8 >= 0 && max_points > 0 && percent <= 100 &&
+           (int64_t)current_q8 * 100 <= (int64_t)max_points * 256 * percent;
 }
 
 static enum TouchResult combat_sample(uintptr_t base, CombatSession *s, unsigned action, DWORD now,
@@ -225,16 +228,21 @@ static enum TouchResult combat_sample(uintptr_t base, CombatSession *s, unsigned
     if (s->actor != actor || s->zone != zone || now - s->sampled > 1800) return TouchSession;
     s->sampled = now;
     unsigned options = action - AssistPoll;
-    if (options & 4) {
-        *aim = find_aim(base, s, ui, handler, picker);
-        if (picker) *aim |= SkillPicker;
-    }
+    /* A large pack can make a world scan expensive. Resolve the player's
+       supplies first and never click an attack on the same sample. */
     for (unsigned i = 0; i < 2; ++i) {
         if (!(options & (1u << i)) || now - s->used[i] < 750 ||
             !needs_refill(current[i], maximum[i], i ? 40 : 55)) continue;
         s->used[i] = now;
-        if (select_icon(base, 1+i, icon) == TouchApplied) break;
+        if (select_icon(base, 1+i, icon) == TouchApplied) {
+            *aim = picker ? SkillPicker : 0;
+            return TouchApplied;
+        }
         *icon = 0;
+    }
+    if (options & 4) {
+        *aim = find_aim(base, s, ui, handler, picker);
+        if (picker) *aim |= SkillPicker;
     }
     return TouchApplied;
 }

@@ -89,6 +89,24 @@ public final class CombatAssistCheck {
         assert sides.decide(enemy, 100) == CombatAssist.ATTACK;
         assert sides.decide(enemy, 600) == CombatAssist.RIGHT;
         assert sides.decide(enemy, 1100) == CombatAssist.ATTACK;
+        CombatAssist slow = new CombatAssist(true, true, true, 0, 500);
+        assert slow.decide(aim, 0) == 0;
+        assert slow.decide(enemy, 100) == CombatAssist.ATTACK;
+        for (long latency : new long[]{424, 403, 456, 521, 467, 700}) {
+            assert CombatAssist.late(enemy, latency);
+            assert slow.retryDelay(false) > 0;
+        }
+        assert slow.request == 11;
+        assert slow.decide(enemy, 4000) == 0;
+        assert slow.decide(enemy, 4100) == CombatAssist.ATTACK;
+        assert slow.retryDelay(false) == 60;
+        assert slow.decide(0, 4700) == 0;
+        assert slow.decide(enemy, 4800) == 0;
+        assert slow.decide(enemy, 4900) == CombatAssist.ATTACK;
+        assert slow.decide(CombatAssist.STOP, 5000) == CombatAssist.STOP;
+        CombatAssist pending = new CombatAssist(true, true, true, 0, 500);
+        for (int i = 0; i < 3; i++) assert pending.retryDelay(true) > 0;
+        assert pending.retryDelay(true) == CombatAssist.STOP;
         CombatAssist all = new CombatAssist(true, true, true, true, 0xff, 500);
         assert all.request == 11;
         assert all.decide(aim, 0) == 0;

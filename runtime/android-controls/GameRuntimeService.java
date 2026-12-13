@@ -581,7 +581,12 @@ public final class GameRuntimeService extends Service {
         try {
             service.inputs.execute(() -> {
                 try {
-                    if (current == service && !service.closing && service.controlsReady && android.os.SystemClock.elapsedRealtime() - requested < 250) {
+                    if (current == service && !service.closing && service.controlsReady) {
+                        if (android.os.SystemClock.elapsedRealtime() - requested >= 250) {
+                            if (service.inputPending.compareAndSet(reply, null))
+                                reply.accept(action >= 4 ? CombatAssist.LATE : CombatAssist.STOP);
+                            return;
+                        }
                         service.session.sendAction(action);
                         return;
                     }

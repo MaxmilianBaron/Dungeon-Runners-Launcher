@@ -7,7 +7,7 @@ final class CombatAssist {
     final int request;
     private final boolean left, right;
     private final int slots, interval;
-    private int nextSlot, lastX, lastY;
+    private int nextSlot, lastX, lastY, lateSamples;
     private long nextAction, skillStarted, cancellingUntil;
     private boolean useSide, nextRight, awaitingSkill, confirmed;
 
@@ -35,8 +35,18 @@ final class CombatAssist {
 
     void forgetPoint() { lastX = lastY = 0; }
 
+    // Slow frames are not a lost session. Drop the point, keep polling the
+    // foreground client for supplies and require a fresh lock to resume.
+    int retryDelay(boolean begin) {
+        forgetPoint();
+        lateSamples = Math.min(4, lateSamples + 1);
+        if (begin && lateSamples == 4) return STOP;
+        return lateSamples < 3 ? 60 : 140;
+    }
+
     int decide(int sample, long now) {
         if (!valid(sample)) return STOP;
+        lateSamples = 0;
         boolean picker = (sample & PICKER) != 0;
         // The last enemy can die while a hotkey is in flight. Cancel only
         // our own verified picker once, then wait for the normal cursor.

@@ -41,7 +41,6 @@ public final class GameControls {
     private final Runnable beginAssist = () -> poll(true);
     private final Runnable timeout = () -> stopAssist(true);
     private long startDeadline;
-    private int lateSamples;
     private int keyboardHeight;
     private boolean tools, attacking;
 
@@ -212,7 +211,6 @@ public final class GameControls {
             assist = mode;
             menu.label("Stop");
             menu.setSelected(true);
-            lateSamples = 0;
             startDeadline = android.os.SystemClock.elapsedRealtime() + 500;
             handler.post(beginAssist);
         });
@@ -257,12 +255,11 @@ public final class GameControls {
         }
         if (CombatAssist.late(value, now - sent)) {
             traceAssist(now - sent, CombatAssist.LATE, 0);
-            active.forgetPoint();
-            if (++lateSamples > 3) { stopAssist(true); return; }
-            handler.postDelayed(begin ? beginAssist : sample, 60);
+            int delay = active.retryDelay(begin);
+            if (delay == CombatAssist.STOP) { stopAssist(true); return; }
+            handler.postDelayed(begin ? beginAssist : sample, delay);
             return;
         }
-        lateSamples = 0;
         if (begin && value == 0) { handler.post(sample); return; }
         int action = active.decide(value, now);
         traceAssist(now - sent, value, action);
