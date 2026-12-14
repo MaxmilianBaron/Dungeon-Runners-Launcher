@@ -4,8 +4,12 @@ using System.Net.Http.Headers;
 
 namespace DungeonRunners.Client;
 
+public sealed class DownloadInterruptedException(Exception? cause = null)
+    : IOException("The connection was interrupted. Retry to resume the download.", cause);
+
 public sealed class Downloads : IDisposable
 {
+    private const int BodyRetries = 2;
     private readonly HttpClient client;
 
     public Downloads(HttpMessageHandler? handler = null)
@@ -58,6 +62,10 @@ public sealed class Downloads : IDisposable
             {
                 await Task.Delay(TimeSpan.FromSeconds(attempt + 1), token);
             }
+            catch (OperationCanceledException e) when (!token.IsCancellationRequested)
+            {
+                throw new DownloadInterruptedException(e);
+            }
         }
     }
 
@@ -66,12 +74,22 @@ public sealed class Downloads : IDisposable
 
     public async Task<byte[]> ReadAsync(string url, int limit, Func<string, Uri> validate, CancellationToken token)
     {
-        using var response = await OpenAsync(url, 0, token, validate);
-        response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("Response is too large.");
-        using var data = new MemoryStream();
-        await CopyLimitedAsync(await response.Content.ReadAsStreamAsync(token), data, limit, null, token);
-        return data.ToArray();
+        for (var attempt = 0; ; attempt++)
+        {
+            using var response = await OpenAsync(url, 0, token, validate);
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("Response is too large.");
+            using var data = new MemoryStream();
+            try
+            {
+                await CopyResponseAsync(response, data, limit, null, token);
+                return data.ToArray();
+            }
+            catch (DownloadInterruptedException) when (attempt < BodyRetries && !token.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(attempt + 1), token);
+            }
+        }
     }
 
     public Task<string> PackageAsync(ClientPackage package, string cache, IProgress<ProgressInfo>? progress, CancellationToken token)
@@ -101,6 +119,37 @@ public sealed class Downloads : IDisposable
             File.Delete(partial);
             start = 0;
         }
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                await ReceiveAsync(package, partial, start, progress, token, validate);
+                break;
+            }
+            catch (DownloadInterruptedException) when (attempt < BodyRetries && !token.IsCancellationRequested)
+            {
+                // Reopen the original URL to refresh expiring redirects. Resume only bytes flushed to disk.
+                SafeFiles.NoLinks(partial);
+                start = File.Exists(partial) ? new FileInfo(partial).Length : 0;
+                if (start == package.Size) break;
+                if (start > package.Size) throw new InvalidDataException("Unexpected partial file size.");
+                progress?.Report(new("Reconnecting", package.Name, start, package.Size));
+                await Task.Delay(TimeSpan.FromSeconds(attempt + 1), token);
+            }
+        }
+        progress?.Report(new("Verifying download", package.Name));
+        if (await Catalog.HashAsync(partial, token) != package.Sha256)
+        {
+            File.Delete(partial);
+            throw new InvalidDataException("Download verification failed. Try again to download a fresh copy.");
+        }
+        File.Move(partial, target);
+        return target;
+    }
+
+    private async Task ReceiveAsync(ClientPackage package, string partial, long start, IProgress<ProgressInfo>? progress, CancellationToken token, Func<string, Uri> validate)
+    {
         using var response = await OpenPackageAsync(package.Url, start, token, validate);
         response.EnsureSuccessStatusCode();
         if (response.StatusCode == HttpStatusCode.PartialContent)
@@ -117,7 +166,7 @@ public sealed class Downloads : IDisposable
         using (var output = new FileStream(partial, start == 0 ? FileMode.Create : FileMode.Append, FileAccess.Write, FileShare.None, 128 * 1024, true))
         {
             var last = Environment.TickCount64;
-            await CopyLimitedAsync(await response.Content.ReadAsStreamAsync(token), output, package.Size - start, bytes =>
+            await CopyResponseAsync(response, output, package.Size - start, bytes =>
             {
                 if (Environment.TickCount64 - last >= 80 || start + bytes == package.Size)
                 {
@@ -127,16 +176,8 @@ public sealed class Downloads : IDisposable
             }, token);
             await output.FlushAsync(token);
         }
-        progress?.Report(new("Verifying download", package.Name));
         if (new FileInfo(partial).Length < package.Size)
-            throw new EndOfStreamException("Download interrupted. Retry to resume.");
-        if (await Catalog.HashAsync(partial, token) != package.Sha256)
-        {
-            File.Delete(partial);
-            throw new InvalidDataException("Download verification failed. Try again to download a fresh copy.");
-        }
-        File.Move(partial, target);
-        return target;
+            throw new DownloadInterruptedException();
     }
 
     private async Task<HttpResponseMessage> OpenPackageAsync(string url, long offset, CancellationToken token, Func<string, Uri> validate)
@@ -147,7 +188,24 @@ public sealed class Downloads : IDisposable
         return await OpenAsync(url, 0, token, validate);
     }
 
-    public static async Task CopyLimitedAsync(Stream input, Stream output, long limit, Action<long>? progress, CancellationToken token)
+    private static bool Interrupted(Exception error, CancellationToken token) =>
+        !token.IsCancellationRequested && error is IOException or HttpRequestException or OperationCanceledException or TimeoutException;
+
+    private static async Task CopyResponseAsync(HttpResponseMessage response, Stream output, long limit, Action<long>? progress, CancellationToken token)
+    {
+        Stream input;
+        try { input = await response.Content.ReadAsStreamAsync(token); }
+        catch (Exception e) when (Interrupted(e, token)) { throw new DownloadInterruptedException(e); }
+        var start = output.Position;
+        await CopyCoreAsync(input, output, limit, progress, token, network: true);
+        if (response.Content.Headers.ContentLength is long expected && output.Position - start < expected)
+            throw new DownloadInterruptedException();
+    }
+
+    public static Task CopyLimitedAsync(Stream input, Stream output, long limit, Action<long>? progress, CancellationToken token) =>
+        CopyCoreAsync(input, output, limit, progress, token, network: false);
+
+    private static async Task CopyCoreAsync(Stream input, Stream output, long limit, Action<long>? progress, CancellationToken token, bool network)
     {
         using (input)
         using (var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(token))
@@ -160,7 +218,9 @@ public sealed class Downloads : IDisposable
                 while (true)
                 {
                     readTimeout.CancelAfter(TimeSpan.FromSeconds(45));
-                    var read = await input.ReadAsync(buffer.AsMemory(0, capacity), readTimeout.Token);
+                    int read;
+                    try { read = await input.ReadAsync(buffer.AsMemory(0, capacity), readTimeout.Token); }
+                    catch (Exception e) when (network && Interrupted(e, token)) { throw new DownloadInterruptedException(e); }
                     readTimeout.CancelAfter(Timeout.Infinite);
                     if (read == 0) break;
                     if (read > limit - written) throw new InvalidDataException("Download or archive exceeds its declared size.");

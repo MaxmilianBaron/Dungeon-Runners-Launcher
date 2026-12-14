@@ -18,14 +18,17 @@ using OperationCanceledException = System.OperationCanceledException;
 namespace DungeonRunners.Android;
 
 [Activity(Name = "com.aardvarkland.dungeonrunners.MainActivity", Label = "Dungeon Runners", MainLauncher = true, Exported = true,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode)]
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout
+        | ConfigChanges.SmallestScreenSize | ConfigChanges.KeyboardHidden | ConfigChanges.UiMode)]
 public sealed class MainActivity : Activity
 {
     private readonly Downloads downloads = new();
     private readonly SemaphoreSlim gate = new(1);
     private CancellationTokenSource? operation;
+    private AlertDialog? cancelDialog;
     private Installer installer = null!;
     private LinearLayout body = null!;
+    private ScrollView scroll = null!;
     private LinearLayout banner = null!;
     private LinearLayout panel = null!;
     private LinearLayout actions = null!;
@@ -39,6 +42,7 @@ public sealed class MainActivity : Activity
     private Button primary = null!;
     private Button update = null!;
     private Button cancel = null!;
+    private Button diagnostics = null!;
     private Typeface? font;
     private Bitmap? artBitmap;
     private CancellationTokenSource? slides;
@@ -100,11 +104,12 @@ public sealed class MainActivity : Activity
 
     private Button Button(string label, Func<Task> action)
     {
-        var view = new Button(this) { Text = label, TextSize = 14, Typeface = font, Background = Frame(true) };
+        var view = new Button(this) { Text = label, TextSize = 15, Typeface = font, Background = Frame(true), Gravity = GravityFlags.Center };
         view.SetAllCaps(false);
         view.SetTextColor(gold);
         view.SetMinWidth(0);
         view.SetMinimumWidth(0);
+        view.SetMinHeight(Dp(48));
         view.SetPadding(Dp(4), Dp(4), Dp(4), Dp(4));
         view.Click += async (_, _) => { try { await action(); } catch (Exception error) { Say("Operation could not finish", error.Message); } };
         return view;
@@ -116,19 +121,20 @@ public sealed class MainActivity : Activity
         screen.SetFitsSystemWindows(true);
         using var backgroundStream = Assets!.Open("Art/AdBackground.png");
         screen.Background = Drawable.CreateFromStream(backgroundStream, null);
-        var scroll = new ScrollView(this) { FillViewport = true };
+        scroll = new ScrollView(this) { FillViewport = true };
         body = new LinearLayout(this) { Orientation = Orientation.Vertical };
         body.SetGravity(GravityFlags.Center);
         scroll.AddView(body, new ScrollView.LayoutParams(-1, -2));
         screen.AddView(scroll, new FrameLayout.LayoutParams(-1, -1));
         banner = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        panel = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        panel = new LinearLayout(this) { Orientation = Orientation.Vertical, Background = Frame() };
+        panel.SetGravity(GravityFlags.CenterVertical);
+        panel.SetPadding(Dp(14), Dp(12), Dp(14), Dp(14));
         body.AddView(banner);
         body.AddView(panel);
         links = new LinearLayout(this);
         foreach (var link in new[] { ("Website", "https://play.dungeonrunnersreborn.com/"), ("Armory", "https://dr-armory.com/"), ("Discord", "https://discord.gg/hpXWhuS9Yj") })
             links.AddView(Button(link.Item1, () => { OpenUrl(link.Item2); return Task.CompletedTask; }), ButtonSlot(links));
-        banner.AddView(links);
         logo = new ImageView(this);
         using (var stream = Assets.Open("Art/AdFrame_DRLogo.png")) logo.SetImageDrawable(Drawable.CreateFromStream(stream, null));
         logo.SetScaleType(ImageView.ScaleType.FitCenter);
@@ -138,34 +144,45 @@ public sealed class MainActivity : Activity
         artwork.SetPadding(Dp(1), Dp(1), Dp(1), Dp(1));
         artwork.SetScaleType(ImageView.ScaleType.FitCenter);
         banner.AddView(artwork);
-        path = Text(root, 12);
+        banner.AddView(links, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(10) });
+        path = Text("Download / Dungeon Runners", 13);
+        path.ContentDescription = root;
         path.Visibility = ViewStates.Gone;
         panel.AddView(path);
-        status = Text("Dungeon Runners", 20);
-        detail = Text("Checking installation…", 14);
-        panel.AddView(status, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(10) });
-        panel.AddView(detail, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(5), BottomMargin = Dp(10) });
-        progress = new ProgressBar(this, null, global::Android.Resource.Attribute.ProgressBarStyleHorizontal) { Max = 100, Visibility = ViewStates.Gone };
+        status = Text("Dungeon Runners", 22);
+        detail = Text("Checking installation…", 15);
+        detail.SetTextColor(Color.Rgb(249, 235, 206));
+        detail.SetMinLines(2);
+        panel.AddView(status, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(3) });
+        panel.AddView(detail, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(3), BottomMargin = Dp(4) });
+        progress = new ProgressBar(this, null, global::Android.Resource.Attribute.ProgressBarStyleHorizontal) { Max = 100, Visibility = ViewStates.Invisible };
+        progress.ProgressTintList = global::Android.Content.Res.ColorStateList.ValueOf(gold);
         panel.AddView(progress, new LinearLayout.LayoutParams(-1, Dp(6)));
         actions = new LinearLayout(this);
         primary = Button("Install", Primary);
-        update = Button("Update", () => Run(UpdateAll));
+        update = Button("Update", () => Run(UpdateAll, requiresStorage: installed));
         foreach (var button in new[] { primary, update }) actions.AddView(button, ButtonSlot(actions));
-        panel.AddView(actions, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(12) });
-        cancel = Button("Cancel", () => { operation?.Cancel(); return Task.CompletedTask; });
+        panel.AddView(actions, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(8) });
+        cancel = Button("Cancel", ConfirmCancel);
         cancel.Visibility = ViewStates.Gone;
-        panel.AddView(cancel, new LinearLayout.LayoutParams(-1, Dp(48)) { TopMargin = Dp(8) });
-        panel.AddView(Button("Diagnostics", () =>
+        panel.AddView(cancel, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(8) });
+        diagnostics = Button("Diagnostics", () =>
         {
             StartActivity(new Intent().SetComponent(new ComponentName(PackageName!, "com.termux.x11.RuntimeReportActivity")));
             return Task.CompletedTask;
-        }), new LinearLayout.LayoutParams(-1, Dp(48)) { TopMargin = Dp(8) });
+        });
+        panel.AddView(diagnostics, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(8) });
+        scroll.LayoutChange += (_, e) =>
+        {
+            if (e.Right - e.Left != e.OldRight - e.OldLeft || e.Bottom - e.Top != e.OldBottom - e.OldTop)
+                scroll.Post(FitLayout);
+        };
         SetContentView(screen);
         FitLayout();
     }
 
     private LinearLayout.LayoutParams ButtonSlot(LinearLayout row) =>
-        new(0, Dp(48), 1) { MarginStart = row.ChildCount == 0 ? 0 : Dp(6) };
+        new(0, -2, 1) { MarginStart = row.ChildCount == 0 ? 0 : Dp(8) };
 
     public override void OnConfigurationChanged(global::Android.Content.Res.Configuration configuration)
     {
@@ -175,19 +192,30 @@ public sealed class MainActivity : Activity
 
     private void FitLayout()
     {
+        // Use the available viewport, including when a foldable or a desktop window changes size.
+        if (destroyed) return;
         var metrics = Resources!.DisplayMetrics!;
-        var wide = metrics.WidthPixels > metrics.HeightPixels && metrics.WidthPixels >= Dp(580);
-        var inset = Dp(metrics.WidthPixels < Dp(360) ? 18 : 30);
-        var gap = Dp(wide ? 24 : 14);
+        var width = scroll.Width > 0 ? scroll.Width - scroll.PaddingLeft - scroll.PaddingRight : metrics.WidthPixels;
+        var height = scroll.Height > 0 ? scroll.Height - scroll.PaddingTop - scroll.PaddingBottom : metrics.HeightPixels;
+        if (width <= 0 || height <= 0) return;
+        var wide = width >= Dp(600) && (width >= height * 1.55 || height < Dp(500));
+        var gap = Dp(wide ? 20 : 12);
+        var inset = Math.Min(width / 10, Dp(width < Dp(370) ? 12 : 24));
+        var column = Math.Min(Dp(wide ? 474 : 548), wide ? (width - inset * 2 - gap) / 2 : width - inset * 2);
+        var logoHeight = Dp(wide ? 54 : height < Dp(560) ? 56 : 76);
+        // Keep both rows of actions in view. Larger accessibility text can expand the scroll area.
+        var bannerChrome = logoHeight + Dp(68);
+        var available = height - bannerChrome - Dp(wide ? 20 : 292);
+        var imageHeight = Math.Min((int)(column * .53515625), Math.Max(Dp(96), available));
+        var imageWidth = Math.Min(column, (int)Math.Round(imageHeight / .53515625));
+        if (!wide) column = Math.Min(column, Math.Max(Dp(336), imageWidth));
         body.Orientation = wide ? Orientation.Horizontal : Orientation.Vertical;
         body.SetPadding(inset, Dp(10), inset, Dp(10));
-        banner.LayoutParameters = wide ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-1, -2);
-        panel.LayoutParameters = wide ? new LinearLayout.LayoutParams(0, -2, 1) { MarginStart = gap }
-            : new LinearLayout.LayoutParams(-1, -2) { TopMargin = gap };
-        logo.LayoutParameters = new LinearLayout.LayoutParams(-1, Dp(wide ? 54 : 86)) { TopMargin = Dp(10), BottomMargin = Dp(10) };
-        var width = Math.Max(1, (metrics.WidthPixels - inset * 2 - (wide ? gap : 0)) / (wide ? 2 : 1));
-        var height = Math.Min((int)(width * .53515625), (int)(metrics.HeightPixels * (wide ? .43 : .26)));
-        artwork.LayoutParameters = new LinearLayout.LayoutParams((int)(height / .53515625), height) { Gravity = GravityFlags.CenterHorizontal };
+        panel.SetMinimumHeight(wide ? bannerChrome + imageHeight : 0);
+        banner.LayoutParameters = new LinearLayout.LayoutParams(column, -2);
+        panel.LayoutParameters = new LinearLayout.LayoutParams(column, -2) { MarginStart = wide ? gap : 0, TopMargin = wide ? 0 : gap };
+        logo.LayoutParameters = new LinearLayout.LayoutParams(-1, logoHeight) { BottomMargin = Dp(10) };
+        artwork.LayoutParameters = new LinearLayout.LayoutParams(imageWidth, imageHeight) { Gravity = GravityFlags.CenterHorizontal };
     }
 
     private Bitmap ReadArt(int number)
@@ -279,6 +307,7 @@ public sealed class MainActivity : Activity
     protected override void OnDestroy()
     {
         destroyed = true;
+        cancelDialog?.Dismiss();
         operation?.Cancel();
         artBitmap?.Dispose();
         base.OnDestroy();
@@ -340,11 +369,12 @@ public sealed class MainActivity : Activity
     {
         primary.Text = checking && firstResume ? "Checking…" : installed ? "Play" : "Install";
         primary.Enabled = !busy && !checking;
-        update.Enabled = primary.Enabled && installed;
-        update.Alpha = installed ? 1f : .45f;
+        update.Enabled = primary.Enabled;
+        actions.Alpha = busy || checking ? .45f : 1f;
         path.Visibility = installed || checking ? ViewStates.Gone : ViewStates.Visible;
         cancel.Visibility = busy ? ViewStates.Visible : ViewStates.Gone;
-        actions.Visibility = busy ? ViewStates.Gone : ViewStates.Visible;
+        diagnostics.Visibility = busy ? ViewStates.Gone : ViewStates.Visible;
+        body.KeepScreenOn = busy;
     }
 
     private sealed class ConnectionListener(Action refresh) : ConnectivityManager.NetworkCallback
@@ -385,11 +415,18 @@ public sealed class MainActivity : Activity
         }
     }
 
-    private IProgress<ProgressInfo> ProgressSink() => new UiProgress(value =>
+    private IProgress<ProgressInfo> ProgressSink()
     {
-        Say(value.Phase, value.Total > 0 ? $"{value.Detail} · {value.Completed / 1048576d:F1} / {value.Total / 1048576d:F1} MB" : value.Detail);
-        RunOnUiThread(() => { progress.Visibility = ViewStates.Visible; progress.Indeterminate = value.Total <= 0; if (value.Total > 0) progress.Progress = (int)Math.Clamp(value.Completed * 100d / value.Total, 0, 100); });
-    });
+        var current = operation;
+        return new UiProgress(value => RunOnUiThread(() =>
+        {
+            if (destroyed || current is null || current != operation || current.IsCancellationRequested) return;
+            Say(value.Phase, value.Total > 0 ? $"{value.Detail} · {value.Completed / 1048576d:F1} / {value.Total / 1048576d:F1} MB" : value.Detail);
+            progress.Visibility = ViewStates.Visible;
+            progress.Indeterminate = value.Total <= 0;
+            if (value.Total > 0) progress.Progress = (int)Math.Clamp(value.Completed * 100d / value.Total, 0, 100);
+        }));
+    }
 
     private async Task<bool> ConfirmRuntimeClosed()
     {
@@ -412,9 +449,22 @@ public sealed class MainActivity : Activity
         return result;
     }
 
-    private async Task Run(Func<CancellationToken, Task> action, bool changesFiles = true)
+    private Task ConfirmCancel()
     {
-        if (!StorageReady)
+        var current = operation;
+        if (current is null || current.IsCancellationRequested || cancelDialog is not null) return Task.CompletedTask;
+        cancelDialog = new AlertDialog.Builder(this)!.SetTitle("Cancel this operation?")!
+            .SetMessage("You can resume the download later.")!
+            .SetNegativeButton("Continue", (_, _) => { })!
+            .SetPositiveButton("Cancel", (_, _) => { if (operation == current) current.Cancel(); })!.Create()!;
+        cancelDialog.DismissEvent += (_, _) => cancelDialog = null;
+        cancelDialog.Show();
+        return Task.CompletedTask;
+    }
+
+    private async Task Run(Func<CancellationToken, Task> action, bool changesFiles = true, bool requiresStorage = true)
+    {
+        if (requiresStorage && !StorageReady)
         {
             pendingStorage = action;
             pendingStorageChanges = changesFiles;
@@ -428,19 +478,24 @@ public sealed class MainActivity : Activity
         operation = new CancellationTokenSource();
         RefreshButtons();
         try { await action(operation.Token); }
-        catch (OperationCanceledException) { Say("Cancelled", "Completed files and settings were preserved. You can retry."); }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested) { Say("Cancelled", "Completed files and settings were preserved. You can retry."); }
+        catch (Exception error) when (error is DownloadInterruptedException or OperationCanceledException or TimeoutException or HttpRequestException { StatusCode: null })
+        {
+            Say(Offline ? "Offline" : "Connection interrupted", "Check your connection and retry. Downloaded data is saved.");
+        }
         catch (HttpRequestException) when (Offline) { Say("Offline", "Connect to the internet and try again."); }
         catch (Exception error) { Say("Operation could not finish", error.Message); global::Android.Util.Log.Error("DungeonRunners", error.ToString()); }
         finally
         {
             busy = false;
+            cancelDialog?.Dismiss();
             operation.Dispose();
             operation = null;
             try
             {
                 if (!destroyed && !IsFinishing)
                 {
-                    progress.Visibility = ViewStates.Gone;
+                    progress.Visibility = ViewStates.Invisible;
                     if (changesFiles) await CheckInstallation();
                     else RefreshButtons();
                 }
@@ -477,17 +532,24 @@ public sealed class MainActivity : Activity
 
     private async Task UpdateAll(CancellationToken token)
     {
-        Say("Checking for updates", "Checking the game and launcher on GitHub…");
+        Say("Checking for updates", installed ? "Checking the game and launcher on GitHub…" : "Checking the Android launcher on GitHub…");
         var sink = ProgressSink();
-        var result = await Task.Run(async () => await installer.ApplyAsync(root, await Latest(token), downloads.PackageAsync, sink, token), token);
-        await RemoveUnsupportedAddons(token);
+        InstallResult? result = null;
+        if (installed)
+        {
+            result = await Task.Run(async () => await installer.ApplyAsync(root, await Latest(token), downloads.PackageAsync, sink, token), token);
+            await RemoveUnsupportedAddons(token);
+        }
         var apk = await AndroidUpdates.CheckAsync(ApplicationInfo!.SourceDir!, downloads, token);
         if (apk is { Available: true })
         {
             var downloaded = await downloads.VerifiedFileAsync(apk.Package, CacheDir!.CanonicalPath, sink, token, AndroidUpdates.ValidateUrl);
+            token.ThrowIfCancellationRequested();
             ApkUpdates.Install(this, downloaded);
             Say("Launcher update ready", "Allow installation if requested, then confirm the Android installation dialog.");
         }
+        else if (result is null)
+            Say(apk is null ? "No launcher release found" : "Launcher up to date", "Choose Install to download or resume the game.");
         else
         {
             Say("Up to date", $"Game and launcher checked. Updated files: {result.ChangedFiles}." + (apk is null ? " No Android APK release is published yet." : ""));
