@@ -82,14 +82,26 @@ final class RuntimeSession {
         }
     }
 
-    // Serialize the last liveness check with the session reader. A late exit
-    // from the retiring game must not dismiss the replacement window.
-    boolean detachForRetry(BooleanSupplier stalled) {
+    // Serialize the decision with exit events and writes to the play pipe.
+    // A refresh is independent of the touch request/reply protocol.
+    RuntimeStatus.LoadAction handleStall(RuntimeStatus status, long nowSeconds,
+                                          boolean allowInitialRetry, BooleanSupplier foreground) {
         synchronized (monitor) {
             if (ended || inputClosed || failure != null || step == null || !step.action.equals("play")
-                || step.result != null || !process.isAlive() || !stalled.getAsBoolean()) return false;
-            detached = inputClosed = true;
-            return true;
+                || step.result != null || !process.isAlive() || !foreground.getAsBoolean())
+                return RuntimeStatus.LoadAction.NONE;
+            RuntimeStatus.LoadAction action = status.claimLoadAction(nowSeconds, allowInitialRetry);
+            if (action == RuntimeStatus.LoadAction.RETRY_INITIAL) {
+                detached = inputClosed = true;
+            } else if (action == RuntimeStatus.LoadAction.REFRESH) {
+                try {
+                    process.getOutputStream().write('@');
+                    process.getOutputStream().flush();
+                } catch (IOException ignored) {
+                    // A missing control channel must not close a live game.
+                }
+            }
+            return action;
         }
     }
 

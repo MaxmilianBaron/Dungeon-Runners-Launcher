@@ -38,23 +38,50 @@ static BOOL borderless(HWND window) {
     return FALSE;
 }
 
+static BOOL live_window(const Session *session) {
+    DWORD pid = 0;
+    return WaitForSingleObject(session->process, 0) == WAIT_TIMEOUT &&
+           GetWindowThreadProcessId(session->window, &pid) && pid == session->pid;
+}
+
 static DWORD WINAPI input(void *parameter) {
     Session *session = (Session*)parameter;
     HANDLE pipe = GetStdHandle(STD_INPUT_HANDLE);
     uint8_t action; DWORD count;
+    BOOL timedOut = FALSE;
     while (ReadFile(pipe, &action, 1, &count, NULL) && count == 1) {
-        if (action < 1 || action > AssistBegin || WaitForSingleObject(session->process, 0) != WAIT_TIMEOUT) continue;
+        if (!live_window(session)) break;
+        if (action == '@') {
+            // Wake a waiting message loop and repaint when it can dispatch
+            // again. No input, focus change or reply to a pending touch.
+            PostMessageW(session->window, WM_NULL, 0, 0);
+            InvalidateRect(session->window, NULL, FALSE);
+            continue;
+        }
+        if (action < 1 || action > AssistBegin) continue;
         if (GetForegroundWindow() != session->window) {
             puts("AARDVARK_TOUCH_RESULT 2"); fflush(stdout); continue;
         }
         DWORD_PTR ignored;
+        DWORD deadline = input_millis() + 750u;
+        // A timed-out call may still finish. Synchronize before clearing
+        // its properties and never replay the original action.
+        if (timedOut && !SendMessageTimeoutW(session->window, WM_NULL, 0, 0,
+                                             SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, &ignored)) {
+            printf("AARDVARK_TOUCH_RESULT %u\n", (unsigned)TouchLate); fflush(stdout); continue;
+        }
+        timedOut = FALSE;
         RemovePropW(session->window, TOUCH_RESULT);
         RemovePropW(session->window, TOUCH_AIM);
 #ifdef AARDVARK_INPUT_TEST_ATTACH
         POINT before, after; GetCursorPos(&before);
 #endif
-        if (!SendMessageTimeoutW(session->window, session->command, TOUCH_MAGIC | action, input_millis() + 750u,
+        if (!SendMessageTimeoutW(session->window, session->command, TOUCH_MAGIC | action, deadline,
                                  SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, &ignored)) {
+            if (live_window(session)) {
+                timedOut = TRUE;
+                printf("AARDVARK_TOUCH_RESULT %u\n", (unsigned)TouchLate); fflush(stdout); continue;
+            }
             puts("AARDVARK_TOUCH_UNAVAILABLE"); fflush(stdout);
             break;
         }

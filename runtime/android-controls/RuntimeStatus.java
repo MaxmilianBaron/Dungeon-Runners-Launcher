@@ -11,6 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class RuntimeStatus {
+    enum LoadAction { NONE, REFRESH, RETRY_INITIAL }
     private static final Pattern SAMPLE = Pattern.compile("AARDVARK_GAME_HEALTH (-1|[0-9]{1,16}) (-1|[0-9]{1,12}) (-1|[0-9]{1,12}) (-1|[01])");
     private static final Pattern SHADER = Pattern.compile("\\*\\*\\* Compiling shader effects/2\\.0/([A-Za-z0-9_]{1,64})\\.fx");
     private static final Pattern COMPLETE = Pattern.compile("ZoneLoadTime: ([0-9]{1,10})");
@@ -30,7 +31,8 @@ final class RuntimeStatus {
     private byte[] logAnchor = new byte[0];
     private volatile String progress = NO_PROGRESS;
     private final GraphicsRecovery.Stall loading = new GraphicsRecovery.Stall();
-    private boolean enteredWorld, loadingArea;
+    private boolean enteredWorld, loadingArea, sawStart, uncertainHistory, refreshRequested;
+    private int refreshes, resumedLoads;
     private String mappingError = "none recorded";
     private String observer = "No status received";
     private final RuntimeReportStore saved;
@@ -54,16 +56,22 @@ final class RuntimeStatus {
 
     boolean preparingShaders() { return progress.startsWith("Preparing shader "); }
 
-    // A replacement session only earns another retry after reaching the world.
-    synchronized boolean retryPending(boolean restarted) {
-        return restarted && !enteredWorld;
-    }
-
     synchronized void resetObservations() { loading.reset(); }
 
     synchronized boolean areaStalled(long nowSeconds) {
         refreshProgress();
         return loadingArea && loading.recent(nowSeconds);
+    }
+
+    // A gap can hide the first ZoneLoadTime. Never turn missing evidence
+    // into permission to retire an established game session.
+    synchronized LoadAction claimLoadAction(long nowSeconds, boolean allowInitialRetry) {
+        if (!areaStalled(nowSeconds) || refreshRequested) return LoadAction.NONE;
+        if (allowInitialRetry && sawStart && !uncertainHistory && !enteredWorld)
+            return LoadAction.RETRY_INITIAL;
+        refreshRequested = true;
+        refreshes++;
+        return LoadAction.REFRESH;
     }
 
     synchronized void readWaits(File file) {
@@ -107,6 +115,8 @@ final class RuntimeStatus {
             .append("\nWorld entered: ").append(enteredWorld ? "yes" : "no")
             .append("\nArea load: ").append(loadingArea ? (enteredWorld ? "transition" : "initial") : "idle")
             .append("\nArea stalled: ").append(loadingArea && loading.stalled() ? "yes" : "no")
+            .append("\nIn-session refresh requests: ").append(refreshes)
+            .append("\nLoads completed after refresh request: ").append(resumedLoads)
             .append("\nPackage mapping error: ").append(mappingError)
             .append("\nWait observer: ").append(observer)
             .append("\nWindow response: 1=yes, 0=no response within 100 ms, -1=unavailable");
@@ -140,6 +150,7 @@ final class RuntimeStatus {
     }
 
     private void resetLog() {
+        if (currentLog != null) uncertainHistory = true;
         currentLog = null;
         logOffset = 0;
         logModified = logLength = -1;
@@ -188,6 +199,7 @@ final class RuntimeStatus {
         input.readFully(bytes);
         boolean skip = false;
         if (start > logOffset) {
+            uncertainHistory = true;
             input.seek(start - 1);
             skip = input.read() != '\n';
         }
@@ -211,13 +223,19 @@ final class RuntimeStatus {
         if (message.startsWith(ZONE_PREFIX)) message = message.substring(ZONE_PREFIX.length());
         Matcher shader = SHADER.matcher(message), complete = COMPLETE.matcher(message);
         if (message.startsWith("Starting load of ")) {
+            if (sawStart) uncertainHistory = true;
+            sawStart = true;
+            refreshRequested = false;
             loadingArea = true;
             progress = "Loading zone data";
         } else if (message.startsWith("Finished load of ")) {
             // Only the data is ready. The client can still be building the scene.
+            if (!loadingArea) uncertainHistory = true;
             loadingArea = true;
             progress = "Zone data ready";
         } else if (complete.lookingAt()) {
+            if (refreshRequested) resumedLoads++;
+            refreshRequested = false;
             enteredWorld = true;
             loadingArea = false;
             progress = "Zone load completed (" + complete.group(1) + " ms)";

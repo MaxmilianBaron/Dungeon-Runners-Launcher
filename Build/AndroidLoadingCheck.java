@@ -74,11 +74,11 @@ public final class AndroidLoadingCheck {
         Files.writeString(log, start + ready + shader);
         RuntimeStatus status = new RuntimeStatus(root.resolve("game").toFile(), root.resolve("reports").toFile(), 0);
         require(status.details().contains("Area load: initial"), "native initial load");
-        require(!status.retryPending(false) && status.retryPending(true), "one retry per unfinished load");
+        require(status.claimLoadAction(0, true) == RuntimeStatus.LoadAction.NONE, "no early retry");
         for (int t = 0; t <= 60; t += 5) health(status, t, 200, 0);
         require(status.areaStalled(60) && GraphicsRecovery.stalled(report(status)), "initial frozen scene");
         Files.writeString(log, complete + shader, StandardOpenOption.APPEND);
-        require(!status.areaStalled(60) && !status.retryPending(true), "completion cancels pending recovery");
+        require(status.claimLoadAction(60, true) == RuntimeStatus.LoadAction.NONE, "completion cancels pending recovery");
         require(status.details().contains("Zone load completed (50 ms)"), "native completion");
 
         Files.writeString(log, start + ready + shader, StandardOpenOption.APPEND);
@@ -123,6 +123,58 @@ public final class AndroidLoadingCheck {
         require(!status.areaStalled(385) && status.details().contains("Area load: idle"), "replaced log");
     }
 
+    private static void checkUncertainHistory(Path root) throws IOException {
+        String start = "0:\tStarting load of A\n", data = "1:\tFinished load of A\n";
+        Path log = root.resolve("game/logs/DungeonRunners.log");
+        for (String text : List.of(data, start + start, "x".repeat(68000) + "\n" + start, "replace")) {
+            RuntimeStatus status = loading(root);
+            if (text.equals("replace")) Files.writeString(log, start + data);
+            else {
+                Files.writeString(log, text);
+                status = new RuntimeStatus(root.resolve("game").toFile(), root.resolve("reports").toFile(), 0);
+            }
+            status.details();
+            for (int t = 0; t <= 60; t += 5) health(status, t, 22, 0);
+            require(status.claimLoadAction(60, true) == RuntimeStatus.LoadAction.REFRESH, "uncertain history");
+        }
+        RuntimeStatus replacement = loading(root);
+        for (int t = 0; t <= 60; t += 5) health(replacement, t, 90, 0);
+        require(replacement.claimLoadAction(60, false) == RuntimeStatus.LoadAction.REFRESH, "no second restart");
+    }
+
+    private static void checkLiveTransfers(Path root) throws Exception {
+        Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+            "-cp", System.getProperty("java.class.path"), AndroidLoadingCheck.class.getName(), "travel").start();
+        try {
+            List<String> events = Collections.synchronizedList(new ArrayList<>());
+            RuntimeSession session = new RuntimeSession(process, events::add);
+            session.begin("play", root.resolve("travel.log").toFile());
+            RuntimeStatus status = loading(root);
+            Path log = root.resolve("game/logs/DungeonRunners.log");
+            String complete = "2:\tZoneClient::EnterLoading ZoneLoadTime: 123\n";
+            Files.writeString(log, complete, StandardOpenOption.APPEND);
+            for (int i = 0; i < 2; i++) {
+                Files.writeString(log, "3:\tZoneClient::EnterLoading Starting load of A\n", StandardOpenOption.APPEND);
+                require(status.details().contains("Area load: transition"), "in-game transfer");
+                int now = 100 * i;
+                for (int t = now; t <= now + 60; t += 5) health(status, t, 220, 0);
+                require(session.handleStall(status, now + 60, true, () -> false) == RuntimeStatus.LoadAction.NONE, "background");
+                require(session.handleStall(status, now + 60, true, () -> true) == RuntimeStatus.LoadAction.REFRESH, "keep game");
+                health(status, now + 65, 220, 0);
+                require(session.handleStall(status, now + 65, true, () -> true) == RuntimeStatus.LoadAction.NONE, "one refresh");
+                Files.writeString(log, "4:\tFinished load of A\n" + complete, StandardOpenOption.APPEND);
+                require(status.details().contains("Loads completed after refresh request: " + (i + 1)), "resumed");
+                session.sendAction(i + 1);
+            }
+            session.finishInput();
+            require(session.await(10000) && session.result() == 0, "travel process result");
+            session.join();
+            require(process.waitFor(5, TimeUnit.SECONDS) && process.exitValue() == 0, "same process");
+            require(events.equals(List.of("AARDVARK_TOUCH_RESULT 1", "AARDVARK_TOUCH_RESULT 1",
+                "AARDVARK_GAME_EXITED 0")), "input and exit still connected");
+        } finally { process.destroyForcibly(); }
+    }
+
     private static void checkModes(Path root) {
         require(GraphicsRecovery.automatic("arm64-v8a", "Automatic", "Automatic"), "ARM64 auto");
         for (String id : List.of("armeabi-v7a", "x86_64"))
@@ -155,9 +207,13 @@ public final class AndroidLoadingCheck {
             List<String> events = Collections.synchronizedList(new ArrayList<>());
             RuntimeSession session = new RuntimeSession(process, events::add);
             session.begin("play", root.resolve("game.log").toFile());
-            require(!session.detachForRetry(() -> false), "late progress must cancel retry");
-            require(session.detachForRetry(() -> true), "detach stalled session");
-            require(!session.detachForRetry(() -> true), "duplicate retry");
+            RuntimeStatus status = loading(root);
+            for (int t = 0; t <= 60; t += 5) health(status, t, 11, 0);
+            health(status, 61, 12, 1);
+            require(session.handleStall(status, 61, true, () -> true) == RuntimeStatus.LoadAction.NONE, "late progress");
+            for (int t = 65; t <= 125; t += 5) health(status, t, 12, 0);
+            require(session.handleStall(status, 125, true, () -> true) == RuntimeStatus.LoadAction.RETRY_INITIAL, "initial retry");
+            require(session.handleStall(status, 125, true, () -> true) == RuntimeStatus.LoadAction.NONE, "duplicate retry");
             try {
                 session.sendAction(1);
                 throw new AssertionError("input accepted during retry");
@@ -173,7 +229,14 @@ public final class AndroidLoadingCheck {
     public static void main(String[] args) throws Exception {
         if (args.length > 0) {
             var commands = new BufferedReader(new InputStreamReader(System.in));
-            require("play".equals(commands.readLine()) && commands.read() == -1, "commands");
+            require("play".equals(commands.readLine()), "one login session");
+            if (args[0].equals("travel")) {
+                for (int i = 1; i <= 2; i++) {
+                    require(commands.read() == '@' && commands.read() == i, "refresh and fresh input only");
+                    System.out.println("AARDVARK_TOUCH_RESULT 1");
+                }
+            }
+            require(commands.read() == -1, "unexpected commands");
             System.out.println("AARDVARK_GAME_EXITED 0");
             System.out.println("AARDVARK_SESSION_DONE play 0");
             return;
@@ -182,6 +245,8 @@ public final class AndroidLoadingCheck {
         try {
             checkProgress(root);
             checkTransitions(root);
+            checkUncertainHistory(root);
+            checkLiveTransfers(root);
             checkModes(root);
             checkRetiringProcess(root);
         } finally {
@@ -189,6 +254,6 @@ public final class AndroidLoadingCheck {
                 for (Path path : files.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("PASS: initial load, area transfers, current stage, retry limit, Android profiles and retired session events");
+        System.out.println("PASS: initial retry, live transfers, input continuity, incomplete logs, Android profiles and exit events");
     }
 }

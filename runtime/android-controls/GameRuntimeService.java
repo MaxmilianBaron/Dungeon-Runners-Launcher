@@ -298,7 +298,7 @@ public final class GameRuntimeService extends Service {
                 boolean foreground = window != null && window.hasWindowFocus();
                 if (!foreground) runtimeStatus.resetObservations();
                 publishStatus();
-                if (foreground && shouldRecover(now, window)) return false;
+                if (foreground && retryInitialLoad(now, window)) return false;
                 nextObservation = now + (shown && runtime.privateGame != null ? 15000 : 5000);
             }
             if (!display.isAlive()) { component = "display.log"; throw new IOException("The game display stopped."); }
@@ -319,16 +319,22 @@ public final class GameRuntimeService extends Service {
         return true;
     }
 
-    private boolean shouldRecover(long now, MainActivity window) throws IOException {
-        if (closing || gameEnded || !GraphicsRecovery.automatic(runtime.profile.id, graphicsSetting, renderingSetting)
-                || !runtimeStatus.areaStalled((now - observedSince) / 1000)) return false;
-        boolean pending = runtimeStatus.retryPending(loadingRetries > 0);
-        GraphicsRecovery.Mode next = GraphicsRecovery.retry(runtime.serialGraphics, runtime.nativeGraphics, runtime.gpu, pending);
-        if (next == GraphicsRecovery.Mode.DEFAULT && !pending) return false;
-        if (!session.detachForRetry(() -> !closing && !gameEnded && window.hasWindowFocus()
-                && runtimeStatus.areaStalled((android.os.SystemClock.elapsedRealtime() - observedSince) / 1000))) return false;
-        if (next == GraphicsRecovery.Mode.DEFAULT)
-            throw new IOException("Area loading stopped responding. Open Diagnostics to share the loading report.");
+    private boolean retryInitialLoad(long now, MainActivity window) {
+        if (closing || gameEnded || !runtimeStatus.areaStalled((now - observedSince) / 1000)) return false;
+        boolean automatic = GraphicsRecovery.automatic(runtime.profile.id, graphicsSetting, renderingSetting);
+        GraphicsRecovery.Mode next = automatic
+            ? GraphicsRecovery.retry(runtime.serialGraphics, runtime.nativeGraphics, runtime.gpu, false)
+            : GraphicsRecovery.Mode.DEFAULT;
+        RuntimeStatus.LoadAction action = session.handleStall(runtimeStatus,
+            (android.os.SystemClock.elapsedRealtime() - observedSince) / 1000,
+            loadingRetries == 0 && next != GraphicsRecovery.Mode.DEFAULT,
+            () -> !closing && !gameEnded && window.hasWindowFocus());
+        if (action == RuntimeStatus.LoadAction.REFRESH) {
+            // The live renderer belongs to this game. Apply compatible GPU
+            // settings only on a future launch of the same executable.
+            new GraphicsRecovery(runtime.base).remember(next, runtime.clientHash);
+        }
+        if (action != RuntimeStatus.LoadAction.RETRY_INITIAL) return false;
         graphicsRecovery = next;
         return true;
     }
