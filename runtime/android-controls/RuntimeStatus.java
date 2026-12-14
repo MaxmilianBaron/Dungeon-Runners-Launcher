@@ -58,6 +58,8 @@ final class RuntimeStatus {
 
     synchronized void resetObservations() { loading.reset(); }
 
+    synchronized boolean packageMappingFailed() { return "998".equals(mappingError); }
+
     synchronized boolean areaStalled(long nowSeconds) {
         refreshProgress();
         return loadingArea && loading.recent(nowSeconds);
@@ -156,6 +158,7 @@ final class RuntimeStatus {
         logModified = logLength = -1;
         logAnchor = new byte[0];
         loadingArea = false;
+        mappingError = "none recorded";
         progress = NO_PROGRESS;
         loading.reset();
     }
@@ -224,6 +227,7 @@ final class RuntimeStatus {
         Matcher shader = SHADER.matcher(message), complete = COMPLETE.matcher(message);
         if (message.startsWith("Starting load of ")) {
             if (sawStart) uncertainHistory = true;
+            mappingError = "none recorded";
             sawStart = true;
             refreshRequested = false;
             loadingArea = true;

@@ -27,6 +27,7 @@ final class NativeRuntime {
     ShaderCache shaders;
     boolean shadersReady;
     final boolean lowMemory;
+    boolean fileTextures;
     GameCodeCache privateGame;
     String textureMode = "Original";
     final List<String> executableBindings = new ArrayList<>();
@@ -234,7 +235,11 @@ final class NativeRuntime {
         return RuntimeCheckCache.identity(platform, files.toArray(new File[0]));
     }
 
-    String graphicsIdentity() throws Exception { return RuntimeCheckCache.identity(checkIdentity() + ":" + gpu + ":" + nativeGraphics + ":" + serialGraphics + ":" + fastArm + ":" + strictMemory + ":" + profile.softwareDriver()); }
+    String graphicsIdentity() throws Exception {
+        return RuntimeCheckCache.identity(checkIdentity() + ":" + gpu + ":" + nativeGraphics + ":" + serialGraphics
+            + ":" + fastArm + ":" + strictMemory + ":" + profile.softwareDriver()
+            + (fileTextures ? ":texture-files" : privateGame == null ? "" : ":compact"));
+    }
 
     String renderer() { return !gpu ? "software" : nativeGraphics ? "OpenGL ES (VirGL/native)" : "Vulkan (VirGL/ANGLE)"; }
 
@@ -368,8 +373,28 @@ final class NativeRuntime {
         shadersReady = true;
     }
 
-    void prepareMobileGame(String renderingSetting) throws Exception {
-        if (!lowMemory || !shadersReady || privateGame != null) return;
+    boolean canPrepareTextures() {
+        long packageSize = privateGame == null ? new File(base, "package-data/game.pkg").length() : 0;
+        return shadersReady && !fileTextures && base.getUsableSpace() >= packageSize + 320L * 1024 * 1024;
+    }
+
+    void prepareMobileGame(String renderingSetting, boolean compactRecovery) throws Exception {
+        if ((!lowMemory && !compactRecovery) || !shadersReady) return;
+        if (privateGame == null) prepareCompactGame(renderingSetting);
+        if (!compactRecovery || privateGame == null || fileTextures) return;
+        GameRuntimeActivity.message("Preparing compatible textures…");
+        try {
+            TextureFiles.enable(privateGame.folder);
+            fileTextures = true;
+            textureMode += " (file textures)";
+        } catch (InterruptedIOException cancelled) {
+            throw cancelled;
+        } catch (IOException unavailable) {
+            android.util.Log.w("DungeonRuntime", "Cannot prepare texture files", unavailable);
+        }
+    }
+
+    private void prepareCompactGame(String renderingSetting) throws Exception {
         GameRuntimeActivity.message("Preparing low-memory graphics…");
         File folder = new File(base, "compact-game");
         MobilePackage compact = new MobilePackage(folder, LowMemoryTextures.limitFor(renderingSetting));
@@ -423,7 +448,7 @@ final class NativeRuntime {
         for (String binding : requirementBindings) args.addAll(args.indexOf("-w"), Arrays.asList("-b", binding));
         args.add("WINE_D3D_CONFIG=csmt=" + (serialGraphics ? "0" : "1"));
         if (fastArm) args.addAll(Arrays.asList("mesa_glthread=true", "vblank_mode=0"));
-        if (lowMemory) args.addAll(Arrays.asList("MALLOC_ARENA_MAX=2", "MALLOC_TRIM_THRESHOLD_=131072"));
+        if (lowMemory || privateGame != null) args.addAll(Arrays.asList("MALLOC_ARENA_MAX=2", "MALLOC_TRIM_THRESHOLD_=131072"));
         args.addAll(Arrays.asList(task));
         args.addAll(0, Arrays.asList(new File(libraries, "libtalloc.so").getPath()
             + ":" + new File(libraries, "libandroid-shmem.so").getPath(), libraries.getPath()));

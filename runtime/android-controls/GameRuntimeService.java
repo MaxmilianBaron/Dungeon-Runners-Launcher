@@ -35,6 +35,7 @@ public final class GameRuntimeService extends Service {
     private NativeRuntime runtime;
     private RuntimeCheckCache checks;
     private GraphicsRecovery.Mode graphicsRecovery = GraphicsRecovery.Mode.DEFAULT;
+    private boolean compactRecovery;
     private String graphicsSetting = "Automatic";
     private String renderingSetting = "Automatic";
     private boolean queueFallback;
@@ -127,8 +128,11 @@ public final class GameRuntimeService extends Service {
             runtime.base.mkdirs();
             graphicsSetting = graphicsSetting(this);
             renderingSetting = renderingSetting(this);
+            GraphicsRecovery recovery = new GraphicsRecovery(runtime.base);
             graphicsRecovery = GraphicsRecovery.automatic(runtime.profile.id, graphicsSetting, renderingSetting)
-                ? new GraphicsRecovery(runtime.base).select(runtime.profile.id, runtime.clientHash, previousReports) : GraphicsRecovery.Mode.DEFAULT;
+                ? recovery.select(runtime.profile.id, runtime.clientHash, previousReports) : GraphicsRecovery.Mode.DEFAULT;
+            compactRecovery = recovery.compactPackage(runtime.profile.id,
+                runtime.clientHash, graphicsSetting, renderingSetting, previousReports);
             observedSince = android.os.SystemClock.elapsedRealtime();
             if (play) runtimeStatus = new RuntimeStatus(runtime.game, reportFolder(this), System.currentTimeMillis());
             publishStatus();
@@ -325,14 +329,24 @@ public final class GameRuntimeService extends Service {
         GraphicsRecovery.Mode next = automatic
             ? GraphicsRecovery.retry(runtime.serialGraphics, runtime.nativeGraphics, runtime.gpu, false)
             : GraphicsRecovery.Mode.DEFAULT;
+        boolean packageFailure = !compactRecovery && runtimeStatus.packageMappingFailed()
+            && GraphicsRecovery.automaticSettings(graphicsSetting, renderingSetting);
         RuntimeStatus.LoadAction action = session.handleStall(runtimeStatus,
             (android.os.SystemClock.elapsedRealtime() - observedSince) / 1000,
-            loadingRetries == 0 && next != GraphicsRecovery.Mode.DEFAULT,
+            loadingRetries == 0 && (next != GraphicsRecovery.Mode.DEFAULT || (packageFailure && runtime.canPrepareTextures())),
             () -> !closing && !gameEnded && window.hasWindowFocus());
+        if (action == RuntimeStatus.LoadAction.NONE) return false;
+        GraphicsRecovery recovery = new GraphicsRecovery(runtime.base);
+        if (packageFailure) {
+            recovery.rememberCompact(runtime.profile.id, runtime.clientHash);
+            // A transfer must keep its open files and active session.
+            if (action == RuntimeStatus.LoadAction.RETRY_INITIAL) compactRecovery = true;
+        }
         if (action == RuntimeStatus.LoadAction.REFRESH) {
             // The live renderer belongs to this game. Apply compatible GPU
             // settings only on a future launch of the same executable.
-            new GraphicsRecovery(runtime.base).remember(next, runtime.clientHash);
+            recovery.remember(next, runtime.clientHash);
+            return false;
         }
         if (action != RuntimeStatus.LoadAction.RETRY_INITIAL) return false;
         graphicsRecovery = next;
@@ -355,6 +369,14 @@ public final class GameRuntimeService extends Service {
         if (closing) return;
         if (previous.isAlive()) throw new IOException("The previous game did not close. A second game was not started.");
         java.nio.file.Files.deleteIfExists(new File(runtime.base, "scripts/AardvarkWaits.log").toPath());
+        if (compactRecovery && !runtime.fileTextures) {
+            runtime.prepareMobileGame(renderingSetting, true);
+            if (closing) return;
+            // Try the smaller working set on the current GPU before
+            // allocating a software framebuffer in the same address space.
+            if (runtime.privateGame != null && graphicsRecovery == GraphicsRecovery.Mode.SOFTWARE_ONCE)
+                graphicsRecovery = GraphicsRecovery.Mode.SYNCHRONOUS;
+        }
         observedSince = android.os.SystemClock.elapsedRealtime();
         runtimeStatus = new RuntimeStatus(runtime.game, reportFolder(this), System.currentTimeMillis());
         if (runtime.privateGame != null) runtimeStatus.observeGame(runtime.workingGame());
@@ -421,7 +443,7 @@ public final class GameRuntimeService extends Service {
     }
 
     private void prepareWorkingGame() throws Exception {
-        runtime.prepareMobileGame(renderingSetting);
+        runtime.prepareMobileGame(renderingSetting, compactRecovery);
         if (runtime.privateGame != null && runtimeStatus != null) runtimeStatus.observeGame(runtime.workingGame());
     }
 

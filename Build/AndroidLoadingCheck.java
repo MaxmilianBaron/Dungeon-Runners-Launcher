@@ -175,6 +175,58 @@ public final class AndroidLoadingCheck {
         } finally { process.destroyForcibly(); }
     }
 
+    private static void checkPackageRecovery(Path root) throws Exception {
+        String hash = "45".repeat(32);
+        String auto = "Automatic";
+        RuntimeStatus status = loading(root);
+        Path log = root.resolve("game/logs/DungeonRunners.log");
+        Files.writeString(log, "3:\tZoneLoadTime: 50\n4:\tZoneClient::EnterLoading Starting load of A.\n"
+            + "5:\tFILE_ERROR: PackageReader::MemReader::Open(8:Test.dds):  Failed to map view of file. LastWinError: (998:Test)\n"
+            + "6:\tZoneClient::EnterLoading Finished load of A.\n", StandardOpenOption.APPEND);
+        require(status.details().contains("Area load: transition") && status.packageMappingFailed(), "package fault during transfer");
+        for (int time = 0; time <= 45; time += 5) health(status, time, 150, 0);
+        require(!status.areaStalled(45), "package selection must not shorten the live timeout");
+        String frozen = "Runtime\nGraphics setting: Automatic\nRendering setting: Automatic\nTexture profile: Original\n"
+            + "Client SHA256: " + hash + "\nArea loading retries: 1\nStage: Running game\n" + status.details();
+        for (String id : List.of("arm64-v8a", "armeabi-v7a", "x86_64")) {
+            File base = Files.createDirectory(root.resolve(id)).toFile();
+            GraphicsRecovery recovery = new GraphicsRecovery(base);
+            String report = "Runtime\nProfile: " + id + "\nRenderer: software\n" + frozen;
+            for (String other : List.of(
+                    report.replace("998", "none recorded"),
+                    report.replace("Area loading retries: 1", "Area loading retries: 0"),
+                    report.replace("Area load: transition", "Area load: idle"),
+                    report.replace("45s ui_thread_cpu_ms=150", "45s ui_thread_cpu_ms=151"),
+                    report.replace("20s ui_thread_cpu_ms=150", "20s ui_thread_cpu_ms=-1"),
+                    report.replace("window_response=0", "window_response=1"),
+                    report.replace("Texture profile: Original", "Texture profile: compact"),
+                    report.replace("Graphics setting: Automatic", "Graphics setting: Hardware"),
+                    report.replace("Client SHA256: ", "Client SHA256: wrong"),
+                    "Runtime\n[renderer.log]\n" + report))
+                require(!recovery.compactPackage(id, hash, auto, auto, other), "healthy or unrelated report for " + id);
+            require(recovery.compactPackage(id, hash, auto, auto, "", report.replace("\n", "\r\n")), "automatic compact profile " + id);
+            require(new GraphicsRecovery(base).compactPackage(id, hash, auto, auto), "retained package " + id);
+            require(!recovery.compactPackage(id, hash, "Hardware", auto, report), "explicit graphics");
+            require(!recovery.compactPackage(id, hash, auto, "Performance", report), "explicit rendering");
+            require(!recovery.compactPackage(id, "37".repeat(32), auto, auto), "different game");
+            require(!recovery.compactPackage("other", hash, auto, auto, report), "different runtime");
+        }
+        for (int t = 50; t <= 60; t += 5) health(status, t, 150, 0);
+        require(status.claimLoadAction(60, true) == RuntimeStatus.LoadAction.REFRESH, "never replace the running transfer");
+        String first = "Runtime\nProfile: arm64-v8a\nRenderer: OpenGL ES (VirGL/native)\n"
+            + frozen.substring(0, frozen.indexOf("Game progress:")).replace("retries: 1", "retries: 0") + status.details();
+        require(new GraphicsRecovery(root.toFile()).compactPackage("arm64-v8a", hash, auto, auto, first),
+            "confirmed stall with mapping error on a hardware renderer");
+        status.resetObservations();
+        String paused = first.replace("Area stalled: yes", "Area stalled: no");
+        require(new GraphicsRecovery(Files.createDirectory(root.resolve("paused")).toFile())
+            .compactPackage("arm64-v8a", hash, auto, auto, paused), "saved full wait after focus loss");
+        require(!status.areaStalled(60), "saved samples cannot restart a background game");
+        Files.writeString(log, "7:\tZoneLoadTime: 50\n8:\tZoneClient::EnterLoading Starting load of B.\n",
+            StandardOpenOption.APPEND);
+        require(status.details().contains("Area load: transition") && !status.packageMappingFailed(), "old area error cleared");
+    }
+
     private static void checkModes(Path root) {
         require(GraphicsRecovery.automatic("arm64-v8a", "Automatic", "Automatic"), "ARM64 auto");
         for (String id : List.of("armeabi-v7a", "x86_64"))
@@ -247,6 +299,7 @@ public final class AndroidLoadingCheck {
             checkTransitions(root);
             checkUncertainHistory(root);
             checkLiveTransfers(root);
+            checkPackageRecovery(root);
             checkModes(root);
             checkRetiringProcess(root);
         } finally {
@@ -254,6 +307,6 @@ public final class AndroidLoadingCheck {
                 for (Path path : files.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
             }
         }
-        System.out.println("PASS: initial retry, live transfers, input continuity, incomplete logs, Android profiles and exit events");
+        System.out.println("PASS: initial retry, live transfers, input continuity, incomplete logs, compact package recovery, Android profiles and exit events");
     }
 }
