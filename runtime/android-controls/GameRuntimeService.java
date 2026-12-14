@@ -38,7 +38,7 @@ public final class GameRuntimeService extends Service {
     private String graphicsSetting = "Automatic";
     private String renderingSetting = "Automatic";
     private boolean queueFallback;
-    private boolean retriedLoad;
+    private int loadingRetries;
     private volatile RuntimeSession session;
     private volatile GameStartup startup;
     private volatile String startupError;
@@ -233,9 +233,8 @@ public final class GameRuntimeService extends Service {
                         .putBoolean("additionalKbdVisible", false).putBoolean("preferScancodes", true)
                         .putString("forceOrientation", "landscape").putBoolean("Reseed", true).apply();
                     getSharedPreferences("dungeon-controls", 0).edit().putBoolean("enabled", true).apply();
-                    if (!closing && !playOnce()) {
+                    while (!closing && !playOnce()) {
                         recoverLoading(graphicsChoice, queueCompatibility);
-                        if (!closing) playOnce();
                     }
                     if (closing) return;
                     if (runtime.privateGame != null && !runtime.privateGame.saveSettings())
@@ -295,8 +294,11 @@ public final class GameRuntimeService extends Service {
         while (!session.await(250) && !closing) {
             long now = android.os.SystemClock.elapsedRealtime();
             if (now >= nextObservation) {
+                MainActivity window = shown ? MainActivity.getInstance() : null;
+                boolean foreground = window != null && window.hasWindowFocus();
+                if (!foreground) runtimeStatus.resetObservations();
                 publishStatus();
-                if (shown && shouldRecover(now)) return false;
+                if (foreground && shouldRecover(now, window)) return false;
                 nextObservation = now + (shown && runtime.privateGame != null ? 15000 : 5000);
             }
             if (!display.isAlive()) { component = "display.log"; throw new IOException("The game display stopped."); }
@@ -317,15 +319,14 @@ public final class GameRuntimeService extends Service {
         return true;
     }
 
-    private boolean shouldRecover(long now) throws IOException {
+    private boolean shouldRecover(long now, MainActivity window) throws IOException {
         if (closing || gameEnded || !GraphicsRecovery.automatic(runtime.profile.id, graphicsSetting, renderingSetting)
-                || !runtimeStatus.firstLoadStalled((now - observedSince) / 1000)) return false;
-        MainActivity window = MainActivity.getInstance();
-        if (window == null || !window.hasWindowFocus()) return false;
-        GraphicsRecovery.Mode next = GraphicsRecovery.retry(runtime.serialGraphics, runtime.nativeGraphics, runtime.gpu, retriedLoad);
-        if (next == GraphicsRecovery.Mode.DEFAULT && !retriedLoad) return false;
+                || !runtimeStatus.areaStalled((now - observedSince) / 1000)) return false;
+        boolean pending = runtimeStatus.retryPending(loadingRetries > 0);
+        GraphicsRecovery.Mode next = GraphicsRecovery.retry(runtime.serialGraphics, runtime.nativeGraphics, runtime.gpu, pending);
+        if (next == GraphicsRecovery.Mode.DEFAULT && !pending) return false;
         if (!session.detachForRetry(() -> !closing && !gameEnded && window.hasWindowFocus()
-                && runtimeStatus.firstLoadStalled((android.os.SystemClock.elapsedRealtime() - observedSince) / 1000))) return false;
+                && runtimeStatus.areaStalled((android.os.SystemClock.elapsedRealtime() - observedSince) / 1000))) return false;
         if (next == GraphicsRecovery.Mode.DEFAULT)
             throw new IOException("Area loading stopped responding. Open Diagnostics to share the loading report.");
         graphicsRecovery = next;
@@ -333,7 +334,7 @@ public final class GameRuntimeService extends Service {
     }
 
     private void recoverLoading(GraphicsChoice choice, RuntimeCheckCache queueCompatibility) throws Exception {
-        retriedLoad = true;
+        loadingRetries++;
         controlsReady = false;
         startup = null;
         IntConsumer pending = inputPending.getAndSet(null);
@@ -353,7 +354,12 @@ public final class GameRuntimeService extends Service {
         if (runtime.privateGame != null) runtimeStatus.observeGame(runtime.workingGame());
         startupError = null;
         checks.invalidate();
-        if (graphicsRecovery == GraphicsRecovery.Mode.NATIVE) {
+        if (graphicsRecovery == GraphicsRecovery.Mode.SOFTWARE_ONCE) {
+            stop(graphics);
+            graphics = null;
+            runtime.nativeGraphics = false;
+            runtime.gpu = false;
+        } else if (graphicsRecovery == GraphicsRecovery.Mode.NATIVE) {
             stop(graphics);
             if (closing) return;
             runtime.nativeGraphics = true;
@@ -372,7 +378,7 @@ public final class GameRuntimeService extends Service {
     }
 
     private void rememberGraphics(GraphicsChoice choice) throws Exception {
-        if (graphicsSetting.equals("Software")) return;
+        if (graphicsSetting.equals("Software") || graphicsRecovery == GraphicsRecovery.Mode.SOFTWARE_ONCE) return;
         try { choice.save(runtime.checkIdentity(), !runtime.gpu ? "software" : runtime.nativeGraphics ? "native" : "angle"); }
         catch (IOException ignored) { }
     }
@@ -508,7 +514,7 @@ public final class GameRuntimeService extends Service {
 
     private String loadingProfile() {
         return "\nCPU translation: " + (runtime.profile.translator.isEmpty() ? "native" : runtime.profile.translator + (runtime.strictMemory ? " (strong ordering)" : " (default)"))
-            + "\nArea loading retry: " + (retriedLoad ? "1 of 1" : "none")
+            + "\nArea loading retries: " + loadingRetries
             + "\nGraphics queue: " + (runtime.serialGraphics ? "synchronous compatibility" : "asynchronous rendering")
             + "\nClient SHA256: " + runtime.clientHash;
     }
@@ -529,6 +535,7 @@ public final class GameRuntimeService extends Service {
             + loadingProfile()
             + "\nQueue recovery: " + (queueFallback ? "compatibility after a failed graphics check" : "none")
             + "\nGraphics recovery: " + (graphicsRecovery == GraphicsRecovery.Mode.NATIVE ? "native GPU after stalled synchronous rendering"
+                : graphicsRecovery == GraphicsRecovery.Mode.SOFTWARE_ONCE ? "software for this session after a native GPU stall"
                 : graphicsRecovery == GraphicsRecovery.Mode.SYNCHRONOUS ? "synchronous rendering after loading stall" : "none")
             + "\nShader cache: " + (runtime.shadersReady ? "ready" : "original effects")
             + "\nElapsed: " + ((android.os.SystemClock.elapsedRealtime() - observedSince) / 1000) + "s";

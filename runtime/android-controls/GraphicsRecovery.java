@@ -9,7 +9,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class GraphicsRecovery {
-    enum Mode { DEFAULT, SYNCHRONOUS, NATIVE }
+    enum Mode { DEFAULT, SYNCHRONOUS, NATIVE, SOFTWARE_ONCE }
     // Both the retained report and live observations use the same test. A
     // long wall-clock pause, missing counters or a busy shader compiler alone
     // are not evidence of a hang.
@@ -39,8 +39,9 @@ final class GraphicsRecovery {
     }
 
     static Mode retry(boolean synchronous, boolean nativeGpu, boolean gpu, boolean alreadyRetried) {
-        if (alreadyRetried || !gpu || (synchronous && nativeGpu)) return Mode.DEFAULT;
-        return synchronous ? Mode.NATIVE : Mode.SYNCHRONOUS;
+        if (alreadyRetried || !gpu) return Mode.DEFAULT;
+        if (!synchronous) return Mode.SYNCHRONOUS;
+        return nativeGpu ? Mode.SOFTWARE_ONCE : Mode.NATIVE;
     }
 
     static boolean strictMemory(String profile, Mode mode, String rendering) {
@@ -105,8 +106,15 @@ final class GraphicsRecovery {
         if (report == null || report.length() > 24576) return false;
         report = report.replace("\r\n", "\n");
         if (!report.contains("\nProfile: arm64-v8a\n") || !report.contains("\nRenderer: Vulkan (VirGL/ANGLE)\n")
-            || !report.contains("\nStage: Running game\n") || report.contains("\nWorld entered: yes\n")
-            || !(report.contains("\nGame progress: Preparing shader ") || report.contains("\nGame progress: Zone data ready\n"))) return false;
+            || !report.contains("\nStage: Running game\n")) return false;
+        // Legacy reports have no reliable boundary for subsequent area loads.
+        // New reports must also confirm that the samples belong to this stage.
+        if (report.contains("\nArea load: ")) {
+            if (!report.contains("\nArea stalled: yes\n")
+                || !(report.contains("\nArea load: initial\n") || report.contains("\nArea load: transition\n"))) return false;
+        } else if (report.contains("\nWorld entered: yes\n") || report.contains("\nGame progress: Loading zone data\n")) return false;
+        if (!(report.contains("\nGame progress: Preparing shader ") || report.contains("\nGame progress: Zone data ready\n")
+                || report.contains("\nGame progress: Loading zone data\n"))) return false;
         Matcher samples = SAMPLE.matcher(report);
         Stall counter = new Stall();
         while (samples.find()) {
