@@ -10,7 +10,44 @@ import java.util.regex.Pattern;
 
 final class GraphicsRecovery {
     enum Mode { DEFAULT, SYNCHRONOUS, NATIVE }
-    private static final Pattern SAMPLE = Pattern.compile("^([0-9]{1,10})s ui_thread_cpu_ms=([0-9]{1,16}) working_kib=-?[0-9]+ private_kib=-?[0-9]+ window_response=(-1|0|1)\\r?$", Pattern.MULTILINE);
+    // Both the retained report and live observations use the same test. A
+    // long wall-clock pause, missing counters or a busy shader compiler alone
+    // are not evidence of a hang.
+    static final class Stall {
+        private long start, last, cpu;
+        private int count;
+
+        void reset() { count = 0; }
+
+        void observe(long time, long currentCpu, boolean unresponsive) {
+            if (!unresponsive || currentCpu < 0 || time < 0) { reset(); return; }
+            if (count == 0 || currentCpu != cpu || time <= last || time - last > 15) {
+                start = time;
+                count = 0;
+            }
+            cpu = currentCpu;
+            last = time;
+            count++;
+        }
+
+        boolean stalled() { return count >= 10 && last - start >= 60; }
+        boolean recent(long now) { return stalled() && now >= last && now - last <= 10; }
+    }
+
+    static boolean automatic(String profile, String graphics, String rendering) {
+        return "arm64-v8a".equals(profile) && "Automatic".equals(graphics) && "Automatic".equals(rendering);
+    }
+
+    static Mode retry(boolean synchronous, boolean nativeGpu, boolean gpu, boolean alreadyRetried) {
+        if (alreadyRetried || !gpu || (synchronous && nativeGpu)) return Mode.DEFAULT;
+        return synchronous ? Mode.NATIVE : Mode.SYNCHRONOUS;
+    }
+
+    static boolean strictMemory(String profile, Mode mode, String rendering) {
+        return "arm64-v8a".equals(profile) && (mode != Mode.DEFAULT || "Compatibility".equals(rendering));
+    }
+
+    private static final Pattern SAMPLE = Pattern.compile("^([0-9]{1,10})s ui_thread_cpu_ms=(-1|[0-9]{1,16}) working_kib=-?[0-9]+ private_kib=-?[0-9]+ window_response=(-1|0|1)\\r?$", Pattern.MULTILINE);
     private final File marker;
     private final File nativeGpu;
     private final File legacySoftware;
@@ -24,22 +61,28 @@ final class GraphicsRecovery {
     Mode select(String profile, String clientHash, String... reports) {
         if (!profile.equals("arm64-v8a") || !clientHash.matches("[0-9a-f]{64}")) return Mode.DEFAULT;
         if (matches(nativeGpu, clientHash + "\n") || matches(legacySoftware, clientHash + "\n")) return Mode.NATIVE;
-        boolean serial = matches(marker, "1\n");
+        boolean serial = matches(marker, clientHash + "\n") || matches(marker, "1\n");
         for (String report : reports) {
             if (report == null || report.length() > 24576) continue;
             report = report.replace("\r\n", "\n");
             if (!report.contains("\nClient SHA256: " + clientHash + "\n") || !stalled(report)) continue;
             if (report.contains("\nGraphics queue: synchronous compatibility\n")) {
-                save(nativeGpu, ".graphics-native.pending", clientHash + "\n");
+                remember(Mode.NATIVE, clientHash);
                 return Mode.NATIVE;
             }
             serial = true;
         }
         if (serial) {
-            save(marker, ".graphics-serial.pending", "1\n");
+            remember(Mode.SYNCHRONOUS, clientHash);
             return Mode.SYNCHRONOUS;
         }
         return Mode.DEFAULT;
+    }
+
+    void remember(Mode mode, String clientHash) {
+        if (!clientHash.matches("[0-9a-f]{64}")) return;
+        if (mode == Mode.SYNCHRONOUS) save(marker, ".graphics-serial.pending", clientHash + "\n");
+        if (mode == Mode.NATIVE) save(nativeGpu, ".graphics-native.pending", clientHash + "\n");
     }
 
     private static boolean matches(File file, String value) {
@@ -62,17 +105,13 @@ final class GraphicsRecovery {
         if (report == null || report.length() > 24576) return false;
         report = report.replace("\r\n", "\n");
         if (!report.contains("\nProfile: arm64-v8a\n") || !report.contains("\nRenderer: Vulkan (VirGL/ANGLE)\n")
-            || !report.contains("\nStage: Running game\n")
+            || !report.contains("\nStage: Running game\n") || report.contains("\nWorld entered: yes\n")
             || !(report.contains("\nGame progress: Preparing shader ") || report.contains("\nGame progress: Zone data ready\n"))) return false;
         Matcher samples = SAMPLE.matcher(report);
-        long start = -1, last = -1, cpu = -1;
-        int count = 0;
+        Stall counter = new Stall();
         while (samples.find()) {
-            long time = Long.parseLong(samples.group(1)), currentCpu = Long.parseLong(samples.group(2));
-            if (!samples.group(3).equals("0")) { start = -1; last = -1; count = 0; continue; }
-            if (start < 0 || currentCpu != cpu || time <= last || time - last > 15) { start = time; count = 0; }
-            cpu = currentCpu; last = time; count++;
+            counter.observe(Long.parseLong(samples.group(1)), Long.parseLong(samples.group(2)), samples.group(3).equals("0"));
         }
-        return count >= 10 && last - start >= 60;
+        return counter.stalled();
     }
 }

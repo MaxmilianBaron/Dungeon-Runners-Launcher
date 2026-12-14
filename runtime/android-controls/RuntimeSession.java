@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 final class RuntimeSession {
@@ -16,6 +17,7 @@ final class RuntimeSession {
     private Step step;
     private boolean ended;
     private boolean inputClosed;
+    private boolean detached;
     private IOException failure;
 
     RuntimeSession(Process process, Consumer<String> events) {
@@ -80,6 +82,17 @@ final class RuntimeSession {
         }
     }
 
+    // Serialize the last liveness check with the session reader. A late exit
+    // from the retiring game must not dismiss the replacement window.
+    boolean detachForRetry(BooleanSupplier stalled) {
+        synchronized (monitor) {
+            if (ended || inputClosed || failure != null || step == null || !step.action.equals("play")
+                || step.result != null || !process.isAlive() || !stalled.getAsBoolean()) return false;
+            detached = inputClosed = true;
+            return true;
+        }
+    }
+
     void join() throws InterruptedException { reader.join(3000); }
 
     private void capture() {
@@ -137,7 +150,7 @@ final class RuntimeSession {
             step.publish(true);
             step.result = result;
             monitor.notifyAll();
-        } else if (step.action.equals("play") && line.startsWith("AARDVARK_")) {
+        } else if (!detached && step.action.equals("play") && line.startsWith("AARDVARK_")) {
             events.accept(line);
             if (line.startsWith("AARDVARK_GAME_")) step.publish(true);
         }

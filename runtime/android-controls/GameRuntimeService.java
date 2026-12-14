@@ -38,6 +38,7 @@ public final class GameRuntimeService extends Service {
     private String graphicsSetting = "Automatic";
     private String renderingSetting = "Automatic";
     private boolean queueFallback;
+    private boolean retriedLoad;
     private volatile RuntimeSession session;
     private volatile GameStartup startup;
     private volatile String startupError;
@@ -126,7 +127,7 @@ public final class GameRuntimeService extends Service {
             runtime.base.mkdirs();
             graphicsSetting = graphicsSetting(this);
             renderingSetting = renderingSetting(this);
-            graphicsRecovery = graphicsSetting.equals("Automatic")
+            graphicsRecovery = GraphicsRecovery.automatic(runtime.profile.id, graphicsSetting, renderingSetting)
                 ? new GraphicsRecovery(runtime.base).select(runtime.profile.id, runtime.clientHash, previousReports) : GraphicsRecovery.Mode.DEFAULT;
             observedSince = android.os.SystemClock.elapsedRealtime();
             if (play) runtimeStatus = new RuntimeStatus(runtime.game, reportFolder(this), System.currentTimeMillis());
@@ -220,38 +221,9 @@ public final class GameRuntimeService extends Service {
                     if (closing) return;
                     startSession();
                 }
-                if (verify && !closing) {
-                    if (runtime.shadersReady) runtime.prepareShaderCompiler();
-                    boolean alternate = false;
-                    for (;;) {
-                        try { checkGraphics(); break; }
-                        catch (IOException error) {
-                            if (!runtime.gpu || closing) throw error;
-                            GameRuntimeActivity.message("Selecting compatible graphics…");
-                            stopSession();
-                            stop(graphics);
-                            graphics = null;
-                            if (closing) return;
-                            if (!runtime.serialGraphics) {
-                                queueFallback = true;
-                                configureQueue();
-                                runtime.gpu = startGraphics();
-                            } else if (!alternate) {
-                                alternate = true;
-                                runtime.nativeGraphics = !runtime.nativeGraphics;
-                                configureQueue();
-                                runtime.gpu = startGraphics();
-                            } else runtime.gpu = false;
-                            configureQueue();
-                            startSession();
-                        }
-                    }
-                    if (closing) return;
-                    checks.complete(runtime.graphicsIdentity());
-                    if (runtime.gpu && queueFallback) queueCompatibility.complete(runtime.checkIdentity());
-                }
-                if (!graphicsSetting.equals("Software"))
-                    try { graphicsChoice.save(runtime.checkIdentity(), !runtime.gpu ? "software" : runtime.nativeGraphics ? "native" : "angle"); } catch (IOException ignored) { }
+                if (verify && !closing) verifyGraphics(queueCompatibility);
+                if (closing) return;
+                rememberGraphics(graphicsChoice);
                 getSharedPreferences("dungeon-controls", 0).edit().putInt("shaderPreparation", 2).apply();
                 publishStatus();
                 if (play && !closing) {
@@ -261,34 +233,11 @@ public final class GameRuntimeService extends Service {
                         .putBoolean("additionalKbdVisible", false).putBoolean("preferScancodes", true)
                         .putString("forceOrientation", "landscape").putBoolean("Reseed", true).apply();
                     getSharedPreferences("dungeon-controls", 0).edit().putBoolean("enabled", true).apply();
-                    component = "";
-                    startup = new GameStartup(android.os.SystemClock.elapsedRealtime());
-                    stage = startup.stage();
-                    GameRuntimeActivity.message(loadingMessage());
-                    session.begin("play", new File(logFolder(), "session.log"));
-                    boolean shown = false;
-                    long nextObservation = 0;
-                    while (!session.await(250) && !closing) {
-                        long now = android.os.SystemClock.elapsedRealtime();
-                        if (now >= nextObservation) {
-                            publishStatus();
-                            nextObservation = now + (shown && runtime.privateGame != null ? 15000 : 5000);
-                        }
-                        if (!display.isAlive()) { component = "display.log"; throw new IOException("The game display stopped."); }
-                        if (runtime.gpu && !graphics.isAlive()) { component = "renderer.log"; throw new IOException("The graphics runtime stopped. Copy details to report the problem."); }
-                        if (!stage.equals(startup.stage())) {
-                            stage = startup.stage();
-                            GameRuntimeActivity.message(loadingMessage());
-                        }
-                        if (!shown && startup.ready()) {
-                            shown = true;
-                            startActivity(displayIntent(this));
-                        }
-                        if (startup.expired(now)) throw new IOException(stage + " timed out. Copy details to report the problem.");
+                    if (!closing && !playOnce()) {
+                        recoverLoading(graphicsChoice, queueCompatibility);
+                        if (!closing) playOnce();
                     }
                     if (closing) return;
-                    if (session.result() != 0) throw new IOException(RuntimeDiagnostics.failed(stage, session.result()));
-                    if (!shown) throw new IOException("The game closed before opening its window. Copy details to report the problem.");
                     if (runtime.privateGame != null && !runtime.privateGame.saveSettings())
                         throw new IOException("Game settings were changed outside the game. The existing settings were kept.");
                 }
@@ -308,7 +257,11 @@ public final class GameRuntimeService extends Service {
                 platform += "\nLauncher: " + app.versionName + " (" + app.getLongVersionCode() + ")"
                     + "\nPage size: " + android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE);
             } catch (Exception ignored) { }
-            if (startup != null) platform += "\nStartup: " + startup.description(android.os.SystemClock.elapsedRealtime());
+            if (startup != null) {
+                platform += "\nStartup: " + startup.description(android.os.SystemClock.elapsedRealtime());
+                if (runtime != null && runtimeStatus != null)
+                    platform += loadingProfile() + "\n" + runtimeStatus.details();
+            }
             if (startupError != null) platform += "\nGame error: " + startupError;
             String details = RuntimeDiagnostics.report(message, platform, stage, logFolder(), component,
                 root, getFilesDir().getPath(), getApplicationInfo().nativeLibraryDir);
@@ -329,6 +282,130 @@ public final class GameRuntimeService extends Service {
             stopForeground(true);
             stopSelf();
         }
+    }
+
+    private boolean playOnce() throws Exception {
+        component = "";
+        startup = new GameStartup(android.os.SystemClock.elapsedRealtime());
+        stage = startup.stage();
+        GameRuntimeActivity.message(loadingMessage());
+        session.begin("play", new File(logFolder(), "session.log"));
+        boolean shown = false;
+        long nextObservation = 0;
+        while (!session.await(250) && !closing) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now >= nextObservation) {
+                publishStatus();
+                if (shown && shouldRecover(now)) return false;
+                nextObservation = now + (shown && runtime.privateGame != null ? 15000 : 5000);
+            }
+            if (!display.isAlive()) { component = "display.log"; throw new IOException("The game display stopped."); }
+            if (runtime.gpu && !graphics.isAlive()) { component = "renderer.log"; throw new IOException("The graphics runtime stopped. Copy details to report the problem."); }
+            if (!stage.equals(startup.stage())) {
+                stage = startup.stage();
+                GameRuntimeActivity.message(loadingMessage());
+            }
+            if (!shown && startup.ready()) {
+                shown = true;
+                startActivity(displayIntent(this));
+            }
+            if (startup.expired(now)) throw new IOException(stage + " timed out. Copy details to report the problem.");
+        }
+        if (closing) return true;
+        if (session.result() != 0) throw new IOException(RuntimeDiagnostics.failed(stage, session.result()));
+        if (!shown) throw new IOException("The game closed before opening its window. Copy details to report the problem.");
+        return true;
+    }
+
+    private boolean shouldRecover(long now) throws IOException {
+        if (closing || gameEnded || !GraphicsRecovery.automatic(runtime.profile.id, graphicsSetting, renderingSetting)
+                || !runtimeStatus.firstLoadStalled((now - observedSince) / 1000)) return false;
+        MainActivity window = MainActivity.getInstance();
+        if (window == null || !window.hasWindowFocus()) return false;
+        GraphicsRecovery.Mode next = GraphicsRecovery.retry(runtime.serialGraphics, runtime.nativeGraphics, runtime.gpu, retriedLoad);
+        if (next == GraphicsRecovery.Mode.DEFAULT && !retriedLoad) return false;
+        if (!session.detachForRetry(() -> !closing && !gameEnded && window.hasWindowFocus()
+                && runtimeStatus.firstLoadStalled((android.os.SystemClock.elapsedRealtime() - observedSince) / 1000))) return false;
+        if (next == GraphicsRecovery.Mode.DEFAULT)
+            throw new IOException("Area loading stopped responding. Open Diagnostics to share the loading report.");
+        graphicsRecovery = next;
+        return true;
+    }
+
+    private void recoverLoading(GraphicsChoice choice, RuntimeCheckCache queueCompatibility) throws Exception {
+        retriedLoad = true;
+        controlsReady = false;
+        startup = null;
+        IntConsumer pending = inputPending.getAndSet(null);
+        if (pending != null) pending.accept(CombatAssist.STOP);
+        stage = "Retrying area loading";
+        GameRuntimeActivity.message("Loading stalled. Restarting with compatible settings…");
+        startActivity(new Intent(this, GameRuntimeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("resume_only", true));
+        new GraphicsRecovery(runtime.base).remember(graphicsRecovery, runtime.clientHash);
+        Process previous = game;
+        stopSession();
+        if (closing) return;
+        if (previous.isAlive()) throw new IOException("The previous game did not close. A second game was not started.");
+        java.nio.file.Files.deleteIfExists(new File(runtime.base, "scripts/AardvarkWaits.log").toPath());
+        observedSince = android.os.SystemClock.elapsedRealtime();
+        runtimeStatus = new RuntimeStatus(runtime.game, reportFolder(this), System.currentTimeMillis());
+        if (runtime.privateGame != null) runtimeStatus.observeGame(runtime.workingGame());
+        startupError = null;
+        checks.invalidate();
+        if (graphicsRecovery == GraphicsRecovery.Mode.NATIVE) {
+            stop(graphics);
+            if (closing) return;
+            runtime.nativeGraphics = true;
+            if (!startGraphics()) {
+                runtime.nativeGraphics = false;
+                runtime.gpu = startGraphics();
+            }
+        }
+        if (closing) return;
+        configureQueue();
+        startSession();
+        verifyGraphics(queueCompatibility);
+        if (closing) return;
+        rememberGraphics(choice);
+        publishStatus();
+    }
+
+    private void rememberGraphics(GraphicsChoice choice) throws Exception {
+        if (graphicsSetting.equals("Software")) return;
+        try { choice.save(runtime.checkIdentity(), !runtime.gpu ? "software" : runtime.nativeGraphics ? "native" : "angle"); }
+        catch (IOException ignored) { }
+    }
+
+    private void verifyGraphics(RuntimeCheckCache queueCompatibility) throws Exception {
+        if (runtime.shadersReady) runtime.prepareShaderCompiler();
+        boolean alternate = false;
+        for (;;) {
+            try { checkGraphics(); break; }
+            catch (IOException error) {
+                if (!runtime.gpu || closing) throw error;
+                GameRuntimeActivity.message("Selecting compatible graphics…");
+                stopSession();
+                stop(graphics);
+                graphics = null;
+                if (closing) return;
+                if (!runtime.serialGraphics) {
+                    queueFallback = true;
+                    configureQueue();
+                    runtime.gpu = startGraphics();
+                } else if (!alternate) {
+                    alternate = true;
+                    runtime.nativeGraphics = !runtime.nativeGraphics;
+                    configureQueue();
+                    runtime.gpu = startGraphics();
+                } else runtime.gpu = false;
+                configureQueue();
+                startSession();
+            }
+        }
+        if (closing) return;
+        checks.complete(runtime.graphicsIdentity());
+        if (runtime.gpu && queueFallback) queueCompatibility.complete(runtime.checkIdentity());
     }
 
     private void prepareWorkingGame() throws Exception {
@@ -429,6 +506,13 @@ public final class GameRuntimeService extends Service {
         if (event.matches("AARDVARK_GAME_ERROR [0-9]{1,10}")) startupError = event.substring("AARDVARK_GAME_ERROR ".length());
     }
 
+    private String loadingProfile() {
+        return "\nCPU translation: " + (runtime.profile.translator.isEmpty() ? "native" : runtime.profile.translator + (runtime.strictMemory ? " (strong ordering)" : " (default)"))
+            + "\nArea loading retry: " + (retriedLoad ? "1 of 1" : "none")
+            + "\nGraphics queue: " + (runtime.serialGraphics ? "synchronous compatibility" : "asynchronous rendering")
+            + "\nClient SHA256: " + runtime.clientHash;
+    }
+
     private void publishStatus() {
         if (runtimeStatus == null || runtime == null) return;
         if (failureReport != null) { runtimeStatus.save(failureReport); return; }
@@ -442,12 +526,10 @@ public final class GameRuntimeService extends Service {
             + "\nDirectX recovery: " + (runtime.requirementBindings.isEmpty() ? "none" : "verified Wine libraries")
             + "\nRendering setting: " + renderingSetting
             + "\nARMv7 performance path: " + (runtime.fastArm ? "enabled" : "off")
-            + "\nCPU translation: " + (runtime.profile.translator.isEmpty() ? "native" : runtime.profile.translator + " (default)")
-            + "\nGraphics queue: " + (runtime.serialGraphics ? "synchronous compatibility" : "asynchronous rendering")
+            + loadingProfile()
             + "\nQueue recovery: " + (queueFallback ? "compatibility after a failed graphics check" : "none")
             + "\nGraphics recovery: " + (graphicsRecovery == GraphicsRecovery.Mode.NATIVE ? "native GPU after stalled synchronous rendering"
                 : graphicsRecovery == GraphicsRecovery.Mode.SYNCHRONOUS ? "synchronous rendering after loading stall" : "none")
-            + "\nClient SHA256: " + runtime.clientHash
             + "\nShader cache: " + (runtime.shadersReady ? "ready" : "original effects")
             + "\nElapsed: " + ((android.os.SystemClock.elapsedRealtime() - observedSince) / 1000) + "s";
         try {
@@ -505,6 +587,7 @@ public final class GameRuntimeService extends Service {
     }
 
     private void configureQueue() {
+        runtime.strictMemory = GraphicsRecovery.strictMemory(runtime.profile.id, graphicsRecovery, renderingSetting);
         runtime.serialGraphics = GraphicsQueue.synchronous(renderingSetting, runtime.gpu,
             queueFallback || graphicsRecovery != GraphicsRecovery.Mode.DEFAULT, !graphicsSetting.equals("Automatic"));
         runtime.fastArm = GraphicsQueue.fastArm(renderingSetting, runtime.profile.legacy(),
@@ -576,21 +659,22 @@ public final class GameRuntimeService extends Service {
     static boolean sendAction(int action, IntConsumer reply) {
         GameRuntimeService service = current;
         if (action < 1 || action > 12 || service == null || service.closing || !service.controlsReady || service.game == null || !service.game.isAlive()) return false;
-        if (!service.inputPending.compareAndSet(null, reply)) return false;
+        RuntimeSession requestedSession = service.session;
+        if (requestedSession == null || !service.inputPending.compareAndSet(null, reply)) return false;
         long requested = android.os.SystemClock.elapsedRealtime();
         try {
             service.inputs.execute(() -> {
                 try {
-                    if (current == service && !service.closing && service.controlsReady) {
+                    if (current == service && !service.closing && service.controlsReady && service.session == requestedSession) {
                         if (android.os.SystemClock.elapsedRealtime() - requested >= 250) {
                             if (service.inputPending.compareAndSet(reply, null))
                                 reply.accept(action >= 4 ? CombatAssist.LATE : CombatAssist.STOP);
                             return;
                         }
-                        service.session.sendAction(action);
+                        requestedSession.sendAction(action);
                         return;
                     }
-                } catch (IOException error) { service.controlsReady = false; }
+                } catch (IOException error) { if (service.session == requestedSession) service.controlsReady = false; }
                 if (service.inputPending.compareAndSet(reply, null)) reply.accept(-1);
             });
         } catch (java.util.concurrent.RejectedExecutionException error) { service.inputPending.compareAndSet(reply, null); return false; }

@@ -22,6 +22,7 @@ final class NativeRuntime {
     boolean gpu;
     boolean nativeGraphics;
     boolean serialGraphics;
+    boolean strictMemory;
     boolean fastArm;
     ShaderCache shaders;
     boolean shadersReady;
@@ -233,7 +234,7 @@ final class NativeRuntime {
         return RuntimeCheckCache.identity(platform, files.toArray(new File[0]));
     }
 
-    String graphicsIdentity() throws Exception { return RuntimeCheckCache.identity(checkIdentity() + ":" + gpu + ":" + nativeGraphics + ":" + serialGraphics + ":" + fastArm + ":" + profile.softwareDriver()); }
+    String graphicsIdentity() throws Exception { return RuntimeCheckCache.identity(checkIdentity() + ":" + gpu + ":" + nativeGraphics + ":" + serialGraphics + ":" + fastArm + ":" + strictMemory + ":" + profile.softwareDriver()); }
 
     String renderer() { return !gpu ? "software" : nativeGraphics ? "OpenGL ES (VirGL/native)" : "Vulkan (VirGL/ANGLE)"; }
 
@@ -411,7 +412,7 @@ final class NativeRuntime {
             "-b", base.getPath() + ":/runtime", "-b", new File(root, "tmp").getPath() + ":/tmp", "-w", "/root/game",
             "/system/bin/env", "-i", "HOME=/root", "PATH=/usr/local/bin:/usr/bin:/bin:/system/bin", "LANG=C.UTF-8", "TMPDIR=/tmp",
             "DISPLAY=:7", "WINEPREFIX=/root/.wine", "WINEARCH=" + profile.wineArch(), "WINE_ANDROID_IMAGE_COPY=1", "BOX86_LOG=0", "BOX86_DYNAREC=1", "BOX86_LD_LIBRARY_PATH=/opt/aardvark/wine/lib",
-            "BOX64_LOG=0", "BOX64_DYNAREC=1", "BOX64_DYNAREC_STRONGMEM=1", "BOX64_LD_LIBRARY_PATH=/opt/aardvark/wine/lib/wine/x86_64-unix:/opt/aardvark/wine/deps",
+            "BOX64_LOG=0", "BOX64_DYNAREC=1", "BOX64_DYNAREC_STRONGMEM=" + (strictMemory ? "3" : "1"), "BOX64_LD_LIBRARY_PATH=/opt/aardvark/wine/lib/wine/x86_64-unix:/opt/aardvark/wine/deps",
             "LIBGL_ALWAYS_SOFTWARE=1", "GALLIUM_DRIVER=" + (gpu ? "virpipe" : profile.softwareDriver()), "VTEST_SOCKET_NAME=/tmp/.aardvark-gpu", "LP_NUM_THREADS=2", "WINEDLLOVERRIDES=mscoree,mshtml=;winemenubuilder.exe=d;d3d9=b;d3dx9_31,d3dx9_40=n,b",
             "WINEDEBUG=-all,err+all", "WINELOADER=/usr/local/bin/aardvark-wine", "WINESERVER=/usr/local/bin/aardvark-wineserver"));
         if (new File("/linkerconfig").isDirectory()) args.addAll(1, Arrays.asList("-b", "/linkerconfig"));

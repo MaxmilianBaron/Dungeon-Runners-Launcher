@@ -65,16 +65,29 @@ static BOOL wait_address(DWORD address, const WaitModule *modules, unsigned coun
     return FALSE;
 }
 
-static void report_wait(HANDLE process, DWORD threadId, const char *kind, const WaitModule *modules, unsigned count, FILE *output) {
+static BOOL report_wait(HANDLE process, DWORD threadId, const char *kind, const WaitModule *modules, unsigned count, FILE *output) {
     HANDLE thread = OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME | THREAD_QUERY_INFORMATION, FALSE, threadId);
-    if (!thread || GetProcessIdOfThread(thread) != GetProcessId(process)) { if (thread) CloseHandle(thread); return; }
+    if (!thread || GetProcessIdOfThread(thread) != GetProcessId(process)) {
+        DWORD error = thread ? ERROR_INVALID_HANDLE : GetLastError();
+        if (thread) CloseHandle(thread);
+        wait_status(output, "failed", error);
+        return FALSE;
+    }
     CONTEXT context = {0}; context.ContextFlags = CONTEXT_CONTROL;
     DWORD stack[2048]; SIZE_T read = 0;
     BOOL captured = FALSE;
+    // Nothing that can block on guest locks (including logging or querying a
+    // mapping) may run while the game thread is suspended. Stack words are
+    // only candidates and can change once the window starts responding.
     wait_status(output, "suspend", threadId);
     if (SuspendThread(thread) != (DWORD)-1) {
-        wait_status(output, "context", threadId);
         captured = GetThreadContext(thread, &context);
+        if (ResumeThread(thread) == (DWORD)-1) {
+            DWORD error = GetLastError();
+            CloseHandle(thread);
+            wait_status(output, "failed", error);
+            return FALSE;
+        }
         if (captured) {
             wait_status(output, "stack", threadId);
             MEMORY_BASIC_INFORMATION region;
@@ -86,14 +99,13 @@ static void report_wait(HANDLE process, DWORD threadId, const char *kind, const 
                 if (size && !ReadProcessMemory(process, (void*)(uintptr_t)context.Esp, stack, size, &read)) read = 0;
             }
         }
-        wait_status(output, "resume", threadId);
-        ResumeThread(thread);
     }
     CloseHandle(thread);
     fprintf(output, "AARDVARK_GAME_WAIT %s %08lx ip", kind, threadId);
     if (!captured || !wait_address(context.Eip, modules, count, output)) fprintf(output, " unavailable");
     fputc('\n', output);
-    if (!captured || read < 4) return;
+    if (!captured) { wait_status(output, "failed", ERROR_PARTIAL_COPY); return FALSE; }
+    if (read < 4) return TRUE;
     fprintf(output, "AARDVARK_GAME_WAIT %s %08lx stack_candidates", kind, threadId);
     DWORD previous[12]; unsigned printed = 0;
     for (SIZE_T i = 0; i < read / 4 && printed < 12; i++) {
@@ -103,6 +115,7 @@ static void report_wait(HANDLE process, DWORD threadId, const char *kind, const 
     }
     if (!printed) fprintf(output, " unavailable");
     fputc('\n', output);
+    return TRUE;
 }
 
 static void report_waits(HANDLE process, HWND window, FILE *output) {
@@ -113,20 +126,9 @@ static void report_waits(HANDLE process, HWND window, FILE *output) {
     if (!modules) { wait_status(output, "failed", ERROR_NOT_ENOUGH_MEMORY); return; }
     unsigned count = wait_modules(process, modules, 128);
     if (!count) { free(modules); fputs("AARDVARK_GAME_WAIT unavailable\n", output); wait_status(output, "failed", GetLastError()); return; }
-    report_wait(process, main, "main", modules, count, output);
-    wait_status(output, "threads", 0);
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snapshot != INVALID_HANDLE_VALUE) {
-        THREADENTRY32 entry = {0}; entry.dwSize = sizeof(entry);
-        unsigned captured = 0;
-        if (Thread32First(snapshot, &entry)) do {
-            if (entry.th32OwnerProcessID == owner && entry.th32ThreadID != main && entry.th32ThreadID != GetCurrentThreadId()) {
-                report_wait(process, entry.th32ThreadID, "worker", modules, count, output);
-                if (++captured == 8) break;
-            }
-        } while (Thread32Next(snapshot, &entry));
-        CloseHandle(snapshot);
-    }
+    // A worker can own the critical section the window is waiting for.
+    // Never suspend those workers while diagnosing a stalled window.
+    BOOL captured = report_wait(process, main, "main", modules, count, output);
     free(modules);
-    wait_status(output, "complete", 0);
+    if (captured) wait_status(output, "complete", 0);
 }

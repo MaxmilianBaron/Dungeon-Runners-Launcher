@@ -23,6 +23,8 @@ final class RuntimeStatus {
     private long waitModified = -1, waitLength = -1;
     private long logModified = -1, logLength = -1;
     private volatile String progress = "No current game progress recorded";
+    private final GraphicsRecovery.Stall loading = new GraphicsRecovery.Stall();
+    private boolean enteredWorld;
     private String mappingError = "none recorded";
     private String observer = "No status received";
     private final RuntimeReportStore saved;
@@ -45,6 +47,15 @@ final class RuntimeStatus {
     }
 
     boolean preparingShaders() { return progress.startsWith("Preparing shader "); }
+
+    private boolean firstLoad() {
+        return !enteredWorld && (preparingShaders() || progress.equals("Zone data ready"));
+    }
+
+    synchronized boolean firstLoadStalled(long nowSeconds) {
+        refreshProgress();
+        return firstLoad() && loading.recent(nowSeconds);
+    }
 
     synchronized void readWaits(File file) {
         try {
@@ -73,6 +84,8 @@ final class RuntimeStatus {
         }
         Matcher match = SAMPLE.matcher(event);
         if (!match.matches() || elapsedSeconds < 0) return false;
+        if (firstLoad()) loading.observe(elapsedSeconds, Long.parseLong(match.group(1)), match.group(4).equals("0"));
+        else loading.reset();
         samples.addLast(elapsedSeconds + "s ui_thread_cpu_ms=" + match.group(1) + " working_kib=" + match.group(2)
             + " private_kib=" + match.group(3) + " window_response=" + match.group(4));
         while (samples.size() > 16) samples.removeFirst();
@@ -82,6 +95,7 @@ final class RuntimeStatus {
     synchronized String details() {
         refreshProgress();
         StringBuilder value = new StringBuilder("Game progress: ").append(progress)
+            .append("\nWorld entered: ").append(enteredWorld ? "yes" : "no")
             .append("\nPackage mapping error: ").append(mappingError)
             .append("\nWait observer: ").append(observer)
             .append("\nWindow response: 1=yes, 0=no response within 100 ms, -1=unavailable");
@@ -95,7 +109,7 @@ final class RuntimeStatus {
     }
 
     void publish(String platform, String stage, File logs, String... privatePaths) {
-        String text = RuntimeDiagnostics.report("Runtime observation; no automatic game changes.",
+        String text = RuntimeDiagnostics.report("Runtime observation.",
             platform + "\n" + details(), stage, logs, "graphics.log", privatePaths);
         save(text);
     }
@@ -117,19 +131,22 @@ final class RuntimeStatus {
     private void refreshProgress() {
         try {
             File folder = new File(observedGame, "logs").getCanonicalFile();
-            if (!folder.equals(new File(observedGame.getCanonicalFile(), "logs"))) return;
+            if (!folder.equals(new File(observedGame.getCanonicalFile(), "logs"))) { loading.reset(); return; }
             File[] files = folder.listFiles((parent, name) -> name.matches("DungeonRunners(?:-[0-9]{1,3})?\\.log"));
-            if (files == null) return;
+            if (files == null) { loading.reset(); return; }
             File selected = null;
             for (File file : files) {
                 if (!file.isFile() || file.lastModified() < started || Files.isSymbolicLink(file.toPath())) continue;
                 if (selected == null || file.lastModified() > selected.lastModified()) selected = file;
             }
-            if (selected == null) return;
+            if (selected == null) { loading.reset(); return; }
             long modified = selected.lastModified(), length = selected.length();
             if (selected.equals(currentLog) && modified == logModified && length == logLength) return;
-            currentLog = selected; logModified = modified; logLength = length;
+            boolean newFile = !selected.equals(currentLog) || length < logLength;
+            String previous = progress;
             String text = new String(tail(selected, 65536), StandardCharsets.UTF_8);
+            currentLog = selected; logModified = modified; logLength = length;
+            if (newFile) progress = "No current game progress recorded";
             for (String line : text.split("[\\r\\n]+")) {
                 int marker = line.indexOf(":\t");
                 if (marker < 0) continue;
@@ -138,13 +155,17 @@ final class RuntimeStatus {
                 if (message.startsWith("Starting load of ")) progress = "Loading zone data";
                 else if (message.startsWith("Finished load of ")) progress = "Zone data ready";
                 else if (shader.matches()) progress = "Preparing shader " + shader.group(1) + ".fx";
-                else if (complete.lookingAt()) progress = "Zone load completed (" + complete.group(1) + " ms)";
+                else if (complete.lookingAt()) {
+                    enteredWorld = true;
+                    progress = "Zone load completed (" + complete.group(1) + " ms)";
+                }
                 if (message.startsWith("FILE_ERROR: PackageReader::MemReader::Open(") && message.contains("Failed to map view of file.")) {
                     Matcher error = Pattern.compile("LastWinError: \\(([0-9]{1,10}):").matcher(message);
                     if (error.find()) mappingError = error.group(1);
                 }
             }
-        } catch (IOException | SecurityException ignored) { }
+            if (newFile || !progress.equals(previous) || !firstLoad()) loading.reset();
+        } catch (IOException | SecurityException ignored) { loading.reset(); }
     }
 
     private static byte[] tail(File file, int limit) throws IOException {

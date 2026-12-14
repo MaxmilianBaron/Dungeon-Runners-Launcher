@@ -46,6 +46,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP" runtime/android-controls/CombatAssist.java Build/CombatAssistCheck.java
           java -ea -cp "$RUNNER_TEMP" com.termux.x11.CombatAssistCheck
+      - name: Check Android loading recovery
+        run: |
+          javac -d "$RUNNER_TEMP" runtime/android-controls/{GraphicsRecovery,RuntimeStatus,RuntimeReportStore,RuntimeDiagnostics,RuntimeSession}.java Build/AndroidLoadingCheck.java
+          java -ea -cp "$RUNNER_TEMP" com.termux.x11.AndroidLoadingCheck
       - run: python3 Build/Build-AndroidRuntime.py
       - run: dotnet build src/Client.Android -c Release -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
       - run: python3 Build/Verify-AndroidRuntime.py src/Client.Android/bin/Release/net10.0-android36.0/com.aardvarkland.dungeonrunners-Signed.apk
