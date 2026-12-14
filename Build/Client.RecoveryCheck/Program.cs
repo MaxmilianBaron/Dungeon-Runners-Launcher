@@ -142,22 +142,33 @@ static async Task VerifyResume(string directory)
         Convert.ToHexStringLower(SHA256.HashData(data)), []);
     var cache = SafeFiles.Under(directory, "download");
     var partial = SafeFiles.Under(cache, package.Sha256 + ".part");
-    var handler = new ResumeHandler(data);
+    var handler = new ResumeHandler(data, partial);
     using var downloads = new Downloads(handler);
     Task<string> Download() => downloads.VerifiedFileAsync(package, cache, null, default, url => new Uri(url));
-    try { await Download(); throw new Exception("Accepted a truncated stream."); }
-    catch (EndOfStreamException) { }
-    Check(File.ReadAllBytes(partial).SequenceEqual(data[..2]), "The partial download was lost.");
     var result = await Download();
-    Check(File.ReadAllBytes(result).SequenceEqual(data) && !File.Exists(partial), "Range fallback failed.");
+    Check(handler.Calls == 3 && File.ReadAllBytes(result).SequenceEqual(data) && !File.Exists(partial),
+        "The interrupted download did not recover automatically after a rejected range.");
     Check(await Download() == result && handler.Calls == 3, "The verified package was downloaded twice.");
+
+    var stalled = new StallHandler(data);
+    using var interrupted = new Downloads(stalled);
+    var retryCache = SafeFiles.Under(directory, "retry");
+    Task<string> Retry() => interrupted.VerifiedFileAsync(package, retryCache, null, default, url => new Uri(url));
+    try { await Retry(); throw new Exception("Accepted a truncated stream."); }
+    catch (DownloadInterruptedException) { }
+    var saved = SafeFiles.Under(retryCache, package.Sha256 + ".part");
+    Check(stalled.Calls == 3 && File.ReadAllBytes(saved).SequenceEqual(data[..2]) &&
+        !File.Exists(SafeFiles.Under(retryCache, package.Sha256 + ".zip")), "An incomplete download was lost or published.");
+    stalled.Online = true;
+    Check(File.ReadAllBytes(await Retry()).SequenceEqual(data) && stalled.Calls == 4 && !File.Exists(saved),
+        "A later attempt did not resume and verify the saved data.");
     using var output = new MemoryStream();
     try { await Downloads.CopyLimitedAsync(new MemoryStream(data), output, 3, null, default); throw new Exception("Oversized copy succeeded."); }
     catch (InvalidDataException) { }
     Check(output.Length <= 3, "The copy limit was exceeded.");
 }
 
-sealed class ResumeHandler(byte[] data) : HttpMessageHandler
+sealed class ResumeHandler(byte[] data, string partial) : HttpMessageHandler
 {
     public int Calls { get; private set; }
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -165,10 +176,37 @@ sealed class ResumeHandler(byte[] data) : HttpMessageHandler
         var offset = request.Headers.Range?.Ranges.Single().From ?? 0;
         if (offset != (Calls == 1 ? 2 : 0)) throw new Exception("Unexpected range.");
         ++Calls;
-        if (Calls == 2) return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.RequestedRangeNotSatisfiable));
+        if (Calls == 2)
+        {
+            if (!File.ReadAllBytes(partial).SequenceEqual(data[..2])) throw new Exception("The partial download was lost.");
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.RequestedRangeNotSatisfiable));
+        }
         var response = new HttpResponseMessage { Content = new ByteArrayContent(Calls == 1 ? data[..2] : data) };
         response.Content.Headers.ContentLength = null;
         return Task.FromResult(response);
+    }
+}
+
+sealed class StallHandler(byte[] data) : HttpMessageHandler
+{
+    public bool Online { get; set; }
+    public int Calls { get; private set; }
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        var offset = request.Headers.Range?.Ranges.Single().From ?? 0;
+        if (offset != (Calls++ == 0 ? 0 : 2)) throw new Exception("Incorrect resume offset.");
+        var response = new HttpResponseMessage();
+        if (offset != 0) response.StatusCode = System.Net.HttpStatusCode.PartialContent;
+        response.Content = Online ? new ByteArrayContent(data[2..]) : new StreamContent(new StalledStream(data[(int)offset..2]));
+        response.Content.Headers.ContentLength = data.Length - offset;
+        if (offset != 0) response.Content.Headers.ContentRange = new(offset, data.Length - 1, data.Length);
+        return Task.FromResult(response);
+    }
+
+    private sealed class StalledStream(byte[] prefix) : MemoryStream(prefix)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default) =>
+            Position == Length ? ValueTask.FromException<int>(new TaskCanceledException("Read timed out.")) : base.ReadAsync(buffer, token);
     }
 }
 
