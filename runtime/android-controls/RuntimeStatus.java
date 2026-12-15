@@ -32,6 +32,7 @@ final class RuntimeStatus {
     private volatile String progress = NO_PROGRESS;
     private final GraphicsRecovery.Stall loading = new GraphicsRecovery.Stall();
     private boolean enteredWorld, loadingArea, sawStart, uncertainHistory, refreshRequested;
+    private long completedLoads, reportedLoads;
     private int refreshes, resumedLoads;
     private String mappingError = "none recorded";
     private String observer = "No status received";
@@ -57,6 +58,12 @@ final class RuntimeStatus {
     boolean preparingShaders() { return progress.startsWith("Preparing shader "); }
 
     synchronized void resetObservations() { loading.reset(); }
+
+    // Keep every transition, including a complete teleport between two polls.
+    synchronized boolean stableWorld() {
+        refreshProgress();
+        return currentLog != null && enteredWorld && !loadingArea && completedLoads == reportedLoads;
+    }
 
     synchronized boolean packageMappingFailed() { return "998".equals(mappingError); }
 
@@ -132,8 +139,13 @@ final class RuntimeStatus {
     }
 
     void publish(String platform, String stage, File logs, String... privatePaths) {
+        String status;
+        synchronized (this) {
+            status = details();
+            reportedLoads = completedLoads;
+        }
         String text = RuntimeDiagnostics.report("Runtime observation.",
-            platform + "\n" + details(), stage, logs, "graphics.log", privatePaths);
+            platform + "\n" + status, stage, logs, "graphics.log", privatePaths);
         save(text);
     }
 
@@ -241,6 +253,7 @@ final class RuntimeStatus {
             if (refreshRequested) resumedLoads++;
             refreshRequested = false;
             enteredWorld = true;
+            completedLoads++;
             loadingArea = false;
             progress = "Zone load completed (" + complete.group(1) + " ms)";
         } else if (loadingArea && shader.matches()) {

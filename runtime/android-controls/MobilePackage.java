@@ -17,6 +17,7 @@ final class MobilePackage {
     final File data, index;
     private final File ready;
     private final int textureLimit;
+    private final boolean compactEffects;
     private static final int MIB = 1024 * 1024;
     private static final int RECORD = 44;
     String description;
@@ -24,7 +25,12 @@ final class MobilePackage {
     MobilePackage(File folder) { this(folder, 128); }
 
     MobilePackage(File folder, int textureLimit) {
+        this(folder, textureLimit, false);
+    }
+
+    MobilePackage(File folder, int textureLimit, boolean compactEffects) {
         this.textureLimit = textureLimit;
+        this.compactEffects = compactEffects;
         data = new File(folder, "game.pkg");
         index = new File(folder, "game.pki");
         ready = new File(folder, "ready");
@@ -34,7 +40,8 @@ final class MobilePackage {
         File folder = data.getParentFile();
         if (!folder.mkdirs() && !folder.isDirectory()) return false;
         byte[] source = ShaderCache.read(sourceIndex, 2 * MIB);
-        String identity = (textureLimit == 128 ? "1-" : "2-" + textureLimit + "-") + gameIdentity + "-" + ShaderCache.hash(source);
+        String identity = (compactEffects ? "3-fx-" + textureLimit + "-" : textureLimit == 128 ? "1-" : "2-" + textureLimit + "-")
+            + gameIdentity + "-" + ShaderCache.hash(source);
         if (ready.isFile() && ready.length() > 0 && ready.length() < 1024 && data.isFile() && index.isFile()) {
             String[] fields = new String(Files.readAllBytes(ready.toPath()), StandardCharsets.US_ASCII).split("\n");
             if (fields.length == 5 && fields[0].equals(identity) && fields[1].equals(Long.toString(data.length()))
@@ -45,7 +52,10 @@ final class MobilePackage {
         }
         File pending = new File(folder, "game.pkg.pending");
         Files.deleteIfExists(pending.toPath());
-        if (folder.getUsableSpace() < original.length() + 128L * MIB) return false;
+        // The compact package can be much smaller than its source. Reserve
+        // space for the index and the game, then bound the actual output.
+        long budget = folder.getUsableSpace() - 136L * MIB;
+        if (budget < Math.min(original.length(), 64L * MIB)) return false;
         if (source.length < 25 || get(source, 0) != 3 || get(source, 4) != 1 || original.length() > Integer.MAX_VALUE)
             throw new IOException("Unsupported package format.");
         byte[] records = ShaderCache.inflate(Arrays.copyOfRange(source, 24, source.length), 8 * MIB);
@@ -54,14 +64,15 @@ final class MobilePackage {
             try (DataInputStream input = new DataInputStream(new BufferedInputStream(new FileInputStream(original), 131072));
                  FileOutputStream file = new FileOutputStream(pending);
                  OutputStream out = new BufferedOutputStream(new DigestOutputStream(file, digest), 131072);
-                 LowMemoryTextures textures = new LowMemoryTextures(textureLimit)) {
+                 LowMemoryTextures textures = new LowMemoryTextures(textureLimit, compactEffects)) {
                 byte[] id = new byte[16];
                 input.readFully(id);
                 if (!Arrays.equals(id, Arrays.copyOfRange(source, 8, 24))) throw new IOException("Package identity differs.");
                 out.write(id);
-                repack(input, out, original.length(), records, textures);
+                repack(input, out, original.length(), records, textures, budget);
                 if (textures.count == 0) return false;
-                description = textures.count + " textures, " + textureLimit + "px, " + textures.savedBytes / MIB + " MiB smaller across package";
+                description = textures.count + " textures, " + textureLimit + "px" + (compactEffects ? " (effects 64px)" : "")
+                    + ", " + textures.savedBytes / MIB + " MiB smaller across package";
                 out.flush();
                 file.getFD().sync();
             }
@@ -81,7 +92,7 @@ final class MobilePackage {
     }
 
     private static void repack(DataInputStream input, OutputStream out, long length, byte[] records,
-                               LowMemoryTextures textures) throws IOException {
+                               LowMemoryTextures textures, long budget) throws IOException {
         if (records.length < 88) throw new IOException("Missing package table.");
         int count = 0, first = 0, last = 0;
         for (int type = 0; type < 21; type++) {
@@ -131,8 +142,10 @@ final class MobilePackage {
                     put(records, row + 8, size);
                     put(records, row + 16, textures.decodedSize);
                 }
+                checkBudget(written, size, budget);
                 out.write(buffer, 0, size);
             } else {
+                checkBudget(written, size, budget);
                 for (int left = size; left > 0; ) {
                     int n = Math.min(buffer.length, left);
                     input.readFully(buffer, 0, n);
@@ -142,6 +155,10 @@ final class MobilePackage {
             }
             written = Math.addExact(written, size);
         }
+    }
+
+    static void checkBudget(int written, int size, long budget) throws IOException {
+        if ((long) written + size > budget) throw new IOException("Not enough space for compact game data.");
     }
 
     private static void skip(DataInputStream input, int bytes) throws IOException {

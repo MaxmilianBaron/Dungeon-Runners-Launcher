@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 final class RuntimeSession {
-    private static final Set<String> ACTIONS = new HashSet<>(Arrays.asList("initialize", "check", "extract", "install", "shaders", "graphics", "play"));
+    private static final Set<String> ACTIONS = new HashSet<>(Arrays.asList("initialize", "check", "extract", "install", "shaders", "graphics", "measure", "play"));
     private final Process process;
     private final Consumer<String> events;
     private final Object monitor = new Object();

@@ -24,6 +24,8 @@ final class NativeRuntime {
     boolean serialGraphics;
     boolean strictMemory;
     boolean fastArm;
+    AdaptivePerformance performance;
+    private final android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
     ShaderCache shaders;
     boolean shadersReady;
     final boolean lowMemory;
@@ -35,9 +37,8 @@ final class NativeRuntime {
 
     NativeRuntime(Context context, String gamePath, String selected) throws Exception {
         this.context = context;
-        android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
-        context.getSystemService(android.app.ActivityManager.class).getMemoryInfo(info);
-        lowMemory = LowMemoryTextures.enabled(info.totalMem);
+        context.getSystemService(android.app.ActivityManager.class).getMemoryInfo(memory);
+        lowMemory = LowMemoryTextures.enabled(memory.totalMem);
         profile = RuntimeProfile.select(android.os.Build.VERSION.SDK_INT, android.os.Build.SUPPORTED_ABIS, selected);
         if (gamePath == null) throw new IOException("The game installation folder is missing.");
         game = new File(gamePath).getCanonicalFile();
@@ -49,6 +50,21 @@ final class NativeRuntime {
         File preferred = new File(context.getApplicationInfo().nativeLibraryDir);
         libraries = profile.legacy() && android.os.Process.is64Bit() ? new File(preferred.getParentFile(), "arm") : preferred;
         if (!new File(libraries, "libproot.so").isFile()) throw new IOException("This device needs a compatible game runtime.");
+    }
+
+    private int thermalStatus() {
+        return android.os.Build.VERSION.SDK_INT >= 29
+            ? context.getSystemService(android.os.PowerManager.class).getCurrentThermalStatus() : 0;
+    }
+
+    void choosePerformance(boolean automatic) {
+        performance = new AdaptivePerformance(automatic, memory.totalMem, memory.availMem,
+            memory.threshold, memory.lowMemory, thermalStatus());
+    }
+
+    void samplePressure() {
+        context.getSystemService(android.app.ActivityManager.class).getMemoryInfo(memory);
+        performance.observe(memory.availMem, memory.threshold, memory.lowMemory, thermalStatus());
     }
 
     void prepare() throws Exception {
@@ -165,6 +181,7 @@ final class NativeRuntime {
         Set<String> names = new HashSet<>();
         try (ZipInputStream zip = new ZipInputStream(dataInput(assets, revision))) {
             ZipEntry entry;
+            byte[] block = new byte[131072];
             while ((entry = zip.getNextEntry()) != null) {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
                 if (!names.add(entry.getName()) || names.size() > 20000) throw new IOException("Invalid runtime archive inventory.");
@@ -174,7 +191,7 @@ final class NativeRuntime {
                 File pending = new File(target.getPath() + ".pending");
                 try {
                     try (FileOutputStream output = new FileOutputStream(pending)) {
-                        byte[] block = new byte[131072]; int count;
+                        int count;
                         while ((count = zip.read(block)) != -1) {
                             cancelled();
                             total += count;
@@ -216,11 +233,17 @@ final class NativeRuntime {
             : wine("/runtime/scripts/AardvarkRuntimeCheck.exe");
     }
 
-    boolean prefixReady() throws IOException { return new WinePrefix(root).ready(); }
+    boolean prefixReady() throws IOException {
+        WinePrefix prefix = new WinePrefix(root);
+        return profile.legacy() ? prefix.legacyReady() : prefix.ready();
+    }
 
     void repairPrefix() throws IOException { new WinePrefix(root).repair(); }
 
-    void finishPrefix() throws IOException { new WinePrefix(root).finish(); }
+    void finishPrefix() throws IOException {
+        if (!profile.legacy()) new WinePrefix(root).finish();
+        else if (!prefixReady()) throw new IOException("Wine initialization is incomplete. Reopen the launcher to retry.");
+    }
 
     String checkIdentity() throws Exception {
         android.content.pm.PackageInfo app = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
@@ -368,8 +391,8 @@ final class NativeRuntime {
     }
 
     void prepareMobileGame(String renderingSetting, boolean compactRecovery) throws Exception {
-        if ((!lowMemory && !compactRecovery) || !shadersReady) return;
-        if (privateGame == null) prepareCompactGame(renderingSetting);
+        if ((!lowMemory && !compactRecovery && !performance.compact) || !shadersReady) return;
+        if (privateGame == null) prepareCompactGame(performance.smallTextures ? "Performance" : renderingSetting);
         if (!compactRecovery || privateGame == null || fileTextures) return;
         GameRuntimeActivity.message("Preparing compatible textures…");
         try {
@@ -386,7 +409,7 @@ final class NativeRuntime {
     private void prepareCompactGame(String renderingSetting) throws Exception {
         GameRuntimeActivity.message("Preparing low-memory graphics…");
         File folder = new File(base, "compact-game");
-        MobilePackage compact = new MobilePackage(folder, LowMemoryTextures.limitFor(renderingSetting));
+        MobilePackage compact = new MobilePackage(folder, LowMemoryTextures.limitFor(renderingSetting), performance.compactEffects);
         try {
             if (!compact.prepare(new File(base, "package-data/game.pkg"), shaders.index(), clientHash)) {
                 textureMode = "Original (cache unavailable)";

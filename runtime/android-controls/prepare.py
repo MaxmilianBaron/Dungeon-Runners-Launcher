@@ -30,7 +30,7 @@ def prepare(source, game, native_apk):
         subprocess.run(['git', '-C', str(source), 'apply', '--check', patch], check=True)
         subprocess.run(['git', '-C', str(source), 'apply', patch], check=True)
     for name in (
-        'CombatAssist.java', 'CombatPanel.java', 'GameCodeCache.java', 'GameControls.java',
+        'AdaptivePerformance.java', 'CombatAssist.java', 'CombatPanel.java', 'GameCodeCache.java', 'GameControls.java',
         'GameDisplay.java', 'GameMouse.java', 'GameMovement.java', 'GameOverlay.java',
         'GamePad.java', 'GameRequirements.java', 'GameRuntimeActivity.java', 'GameRuntimeService.java',
         'GameStartup.java', 'GameTile.java', 'GameTouch.java', 'GraphicsChoice.java',

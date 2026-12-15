@@ -24,6 +24,14 @@ final class WinePrefix {
         return !path("root/.wine/.aardvark-repair-pending").exists() && completeFiles();
     }
 
+    // ARMv7 has one 32-bit system directory. Its first wineboot creates the
+    // prefix before session.sh can start the persistent Wine server.
+    boolean legacyReady() throws IOException {
+        File registry = path("root/.wine/system.reg");
+        return registry.isFile() && registry.length() != 0
+            && path("root/.wine/drive_c/windows/system32").isDirectory();
+    }
+
     private boolean completeFiles() throws IOException {
         File registry = path("root/.wine/system.reg");
         if (!registry.isFile() || registry.length() == 0) return false;

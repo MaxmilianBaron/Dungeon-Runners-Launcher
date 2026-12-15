@@ -39,6 +39,8 @@ public final class GameRuntimeService extends Service {
     private String graphicsSetting = "Automatic";
     private String renderingSetting = "Automatic";
     private boolean queueFallback;
+    private String calibration = "not required";
+    private boolean calibrate;
     private int loadingRetries;
     private volatile RuntimeSession session;
     private volatile GameStartup startup;
@@ -133,6 +135,8 @@ public final class GameRuntimeService extends Service {
                 ? recovery.select(runtime.profile.id, runtime.clientHash, previousReports) : GraphicsRecovery.Mode.DEFAULT;
             compactRecovery = recovery.compactPackage(runtime.profile.id,
                 runtime.clientHash, graphicsSetting, renderingSetting, previousReports);
+            runtime.choosePerformance(GraphicsRecovery.automaticSettings(graphicsSetting, renderingSetting)
+                && !compactRecovery && graphicsRecovery == GraphicsRecovery.Mode.DEFAULT);
             observedSince = android.os.SystemClock.elapsedRealtime();
             if (play) runtimeStatus = new RuntimeStatus(runtime.game, reportFolder(this), System.currentTimeMillis());
             publishStatus();
@@ -147,14 +151,16 @@ public final class GameRuntimeService extends Service {
                 if (play && !compileShaders) prepareWorkingGame();
                 if (closing) return;
                 GraphicsChoice graphicsChoice = new GraphicsChoice(new File(runtime.base, "graphics-" + runtime.profile.id));
-                String savedGraphics = graphicsChoice.read(runtime.checkIdentity());
+                String initialIdentity = runtime.checkIdentity();
+                String savedGraphics = graphicsChoice.read(initialIdentity);
                 RuntimeCheckCache queueCompatibility = new RuntimeCheckCache(new File(runtime.base, "queue-compatibility-" + runtime.profile.id));
-                queueFallback = queueCompatibility.matches(runtime.checkIdentity());
+                queueFallback = queueCompatibility.matches(initialIdentity);
                 runtime.nativeGraphics = GraphicsChoice.preferNative(runtime.profile.id, savedGraphics, graphicsRecovery == GraphicsRecovery.Mode.NATIVE);
                 runtime.gpu = graphicsSetting.equals("Hardware") || !graphicsSetting.equals("Software")
                     && !savedGraphics.equals("software");
                 configureQueue();
-                if (runtime.gpu && !startGraphics()) {
+                boolean primaryFailed = runtime.gpu && !startGraphics();
+                if (primaryFailed) {
                     runtime.nativeGraphics = !runtime.nativeGraphics;
                     configureQueue();
                     runtime.gpu = startGraphics();
@@ -169,8 +175,8 @@ public final class GameRuntimeService extends Service {
                 for (int attempt = 0; attempt < 150 && !socket.exists() && display.isAlive() && !closing; attempt++) Thread.sleep(100);
                 if (closing) return;
                 if (!socket.exists() || !display.isAlive()) throw new IOException("Game display could not start.");
-                boolean initialize = !runtime.profile.legacy() && !runtime.prefixReady();
-                if (initialize) {
+                boolean initialize = !runtime.prefixReady();
+                if (initialize && !runtime.profile.legacy()) {
                     stage = "Repairing Wine libraries";
                     component = "";
                     GameRuntimeActivity.message(stage + "…");
@@ -178,6 +184,10 @@ public final class GameRuntimeService extends Service {
                     if (closing) return;
                 }
                 boolean requirementsReady = runtime.requirementsReady();
+                runtime.samplePressure();
+                calibrate = runtime.performance.canCompare(
+                    getPackageManager().hasSystemFeature("android.hardware.vulkan.version", 0x401000),
+                    primaryFailed || !savedGraphics.isEmpty(), runtime.gpu, runtime.serialGraphics);
                 startSession();
                 if (initialize) {
                     requirement("Initializing Wine", "initialize");
@@ -287,13 +297,20 @@ public final class GameRuntimeService extends Service {
         session.begin("play", new File(logFolder(), "session.log"));
         boolean shown = false;
         long nextObservation = 0;
+        long nextCheckpoint = 0;
         while (!session.await(250) && !closing) {
             long now = android.os.SystemClock.elapsedRealtime();
             if (now >= nextObservation) {
                 MainActivity window = shown ? MainActivity.getInstance() : null;
                 boolean foreground = window != null && window.hasWindowFocus();
                 if (!foreground) runtimeStatus.resetObservations();
-                publishStatus();
+                // Continue checking load progress even when a full diagnostic
+                // snapshot and its two disk writes can be skipped.
+                if (shown) runtime.samplePressure();
+                if (!shown || now >= nextCheckpoint || !runtimeStatus.stableWorld()) {
+                    publishStatus();
+                    nextCheckpoint = now + runtime.performance.checkpointInterval(foreground);
+                }
                 if (foreground && retryInitialLoad(now, window)) return false;
                 nextObservation = now + (shown && runtime.privateGame != null ? 15000 : 5000);
             }
@@ -410,6 +427,7 @@ public final class GameRuntimeService extends Service {
             try { checkGraphics(); break; }
             catch (IOException error) {
                 if (!runtime.gpu || closing) throw error;
+                calibrate = false;
                 GameRuntimeActivity.message("Selecting compatible graphics…");
                 stopSession();
                 stop(graphics);
@@ -429,9 +447,55 @@ public final class GameRuntimeService extends Service {
                 startSession();
             }
         }
+        if (calibrate && !closing) compareGraphics();
+        calibrate = false;
         if (closing) return;
         checks.complete(runtime.graphicsIdentity());
         if (runtime.gpu && queueFallback) queueCompatibility.complete(runtime.checkIdentity());
+    }
+
+    // Called only during preflight. There is never a second renderer or an
+    // in-world graphics switch. A failing alternative must not become sticky.
+    private void compareGraphics() throws Exception {
+        int first = AdaptivePerformance.batchMicros(session.output());
+        runtime.samplePressure();
+        if (first == 0 || !runtime.performance.canContinue(runtime.gpu, runtime.serialGraphics)) {
+            calibration = first == 0 ? "kept validated renderer (timing unavailable or unstable)"
+                : "kept validated renderer (resource pressure)";
+            return;
+        }
+        boolean original = runtime.nativeGraphics;
+        int other = 0;
+        try {
+            if (selectGraphics(!original)) {
+                other = AdaptivePerformance.batchMicros(session.output());
+                runtime.samplePressure();
+                if (runtime.performance.canContinue(runtime.gpu, runtime.serialGraphics)
+                        && AdaptivePerformance.preferAlternative(first, other)) {
+                    calibration = "selected alternative (" + first + " / " + other + " us per batch)";
+                    return;
+                }
+            }
+        } catch (IOException unavailable) {
+            if (closing) return;
+        }
+        if (closing) return;
+        calibrate = false;
+        calibration = "kept first renderer (" + first + " / " + other + " us per batch)";
+        if (!selectGraphics(original) && !closing) throw new IOException("Unable to restore the validated graphics runtime.");
+    }
+
+    private boolean selectGraphics(boolean nativeGraphics) throws Exception {
+        stopSession();
+        stop(graphics);
+        graphics = null;
+        if (closing) return false;
+        runtime.nativeGraphics = nativeGraphics;
+        configureQueue();
+        if (!startGraphics() || closing) return false;
+        startSession();
+        checkGraphics();
+        return !closing;
     }
 
     private void prepareWorkingGame() throws Exception {
@@ -458,7 +522,8 @@ public final class GameRuntimeService extends Service {
     }
 
     private void checkGraphics() throws Exception {
-        runStep("Checking graphics", "graphics", "graphics.log", runtime.gpu ? 60000 : 180000);
+        runStep(calibrate ? "Measuring graphics performance" : "Checking graphics",
+            calibrate ? "measure" : "graphics", "graphics.log", runtime.gpu ? 60000 : 180000);
         if (!closing && !session.output().contains("GRAPHICS_READY"))
             throw new IOException("The graphics check did not complete. Copy details to report the problem.");
     }
@@ -498,7 +563,7 @@ public final class GameRuntimeService extends Service {
         long deadline = android.os.SystemClock.elapsedRealtime() + timeout;
         while (!session.await(250)) {
             if (closing) return;
-            if (action.equals("graphics") && runtime.gpu && (graphics == null || !graphics.isAlive()))
+            if ((action.equals("graphics") || action.equals("measure")) && runtime.gpu && (graphics == null || !graphics.isAlive()))
                 throw new IOException("The graphics runtime stopped during its compatibility check.");
             if (android.os.SystemClock.elapsedRealtime() >= deadline)
                 throw new IOException(stage + " timed out. Copy details to report the problem.");
@@ -564,6 +629,7 @@ public final class GameRuntimeService extends Service {
             + "\nGame storage: " + (runtime.privateGame != null ? "Private working copy" : "Installed folder")
             + "\nDirectX recovery: " + (runtime.requirementBindings.isEmpty() ? "none" : "verified Wine libraries")
             + "\nRendering setting: " + renderingSetting
+            + "\nAdaptive performance: " + (runtime.performance.automatic ? calibration : "manual or compatibility settings")
             + "\nARMv7 performance path: " + (runtime.fastArm ? "enabled" : "off")
             + loadingProfile()
             + "\nQueue recovery: " + (queueFallback ? "compatibility after a failed graphics check" : "none")

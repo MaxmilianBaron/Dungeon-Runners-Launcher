@@ -53,6 +53,15 @@ public final class AndroidLoadingCheck {
         require(!status.areaStalled(140) && !status.preparingShaders(), "gameplay shader outside a load");
         String report = report(status);
         require(report.contains("World entered: yes") && !GraphicsRecovery.stalled(report), "saved report after entry");
+        require(!status.stableWorld(), "first entry needs a checkpoint");
+        status.publish("Runtime", "Running game", file.getParent().toFile());
+        require(status.stableWorld(), "allow coalescing during normal gameplay");
+        Files.writeString(file, "6:\tStarting load of A\n7:\tZoneLoadTime: 123\n", StandardOpenOption.APPEND);
+        require(!status.stableWorld(), "record even a teleport completed between polls");
+        status.publish("Runtime", "Running game", file.getParent().toFile());
+        require(status.stableWorld(), "checkpoint for completed teleport");
+        Files.writeString(file, "8:\tStarting load of B\n", StandardOpenOption.APPEND);
+        require(!status.stableWorld(), "do not defer while loading");
 
         status = loading(root);
         for (int t = 0; t <= 60; t += 5) health(status, t, 99, 0);

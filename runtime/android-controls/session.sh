@@ -29,12 +29,11 @@ while IFS= read -r action; do
         extract) "$wine" "$runtime/downloads/directx.exe" /Q /C '/T:C:\AardvarkRequirements' || result=$? ;;
         install) "$wine" 'C:\AardvarkRequirements\required\DXSETUP.exe' /silent || result=$? ;;
         shaders) "$wine" "$runtime/scripts/AardvarkShaders.exe" 'Z:\runtime\shader-cache' || result=$? ;;
-        graphics)
-            if [ -f "$runtime/shader-cache/ready" ]; then
-                "$wine" "$runtime/scripts/AardvarkGraphicsCheck.exe" 'Z:\runtime\shader-cache' || result=$?
-            else
-                "$wine" "$runtime/scripts/AardvarkGraphicsCheck.exe" || result=$?
-            fi ;;
+        graphics|measure)
+            options=()
+            if [ -f "$runtime/shader-cache/ready" ]; then options+=('Z:\runtime\shader-cache'); fi
+            if [ "$action" = measure ]; then options+=(--measure); fi
+            "$wine" "$runtime/scripts/AardvarkGraphicsCheck.exe" "${options[@]}" || result=$? ;;
         play) /bin/bash "$runtime/scripts/play.sh" || result=$? ;;
         *) exit 64 ;;
     esac

@@ -11,6 +11,45 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
+// Exercise the translated D3D9 command path, including presentation. The
+// final readback drains queued work once per batch. Do not time compilation
+// or treat the result as the game's frame rate.
+static const char *measure_frames(IDirect3DDevice9 *device, IDirect3DSurface9 *copy, unsigned long times[3]) {
+    LARGE_INTEGER frequency, start, end;
+    if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0) return "clock";
+    for (int batch = -1; batch < 3; ++batch) {
+        if (!QueryPerformanceCounter(&start)) return "clock";
+        for (int frame = 0; frame < 4; ++frame) {
+            if (FAILED(IDirect3DDevice9_Clear(device, 0, NULL, D3DCLEAR_TARGET, 0, 1, 0)) ||
+                FAILED(IDirect3DDevice9_BeginScene(device))) return "begin";
+            HRESULT result = S_OK;
+            for (int draw = 0; draw < 16; ++draw) {
+                float x = (float)((draw * 67 + frame * 9) % 512), y = (float)((draw * 41) % 352);
+                struct vertex { float x, y, z, rhw, u, v; } quad[] = {
+                    {x,y,0,1,0,0}, {x+128,y,0,1,1,0}, {x,y+128,0,1,0,1}, {x+128,y+128,0,1,1,1}
+                };
+                result = IDirect3DDevice9_DrawPrimitiveUP(device, D3DPT_TRIANGLESTRIP, 2, quad, sizeof(quad[0]));
+                if (FAILED(result)) break;
+            }
+            if (FAILED(IDirect3DDevice9_EndScene(device)) || FAILED(result)) return "draw";
+            if (frame == 3) {
+                IDirect3DSurface9 *current = NULL;
+                if (FAILED(IDirect3DDevice9_GetRenderTarget(device, 0, &current))) return "target";
+                result = IDirect3DDevice9_GetRenderTargetData(device, current, copy);
+                IDirect3DSurface9_Release(current);
+                if (FAILED(result)) return "readback";
+            }
+            if (FAILED(IDirect3DDevice9_Present(device, NULL, NULL, NULL, NULL))) return "present";
+        }
+        if (!QueryPerformanceCounter(&end) || end.QuadPart < start.QuadPart) return "clock";
+        LONGLONG ticks = end.QuadPart - start.QuadPart;
+        if (ticks > 2 * frequency.QuadPart) return "timeout";
+        if (batch < 0) continue;
+        times[batch] = (unsigned long)(ticks * 1000000LL / frequency.QuadPart);
+    }
+    return NULL;
+}
+
 typedef HRESULT (WINAPI *CreateEffect)(IDirect3DDevice9*, LPCVOID, UINT, const D3DXMACRO*, ID3DXInclude*, DWORD, ID3DXEffectPool*, ID3DXEffect**, ID3DXBuffer**);
 
 static int check_effects(IDirect3DDevice9 *device, const char *folder) {
@@ -113,6 +152,8 @@ static int check_effects(IDirect3DDevice9 *device, const char *folder) {
 }
 
 int main(int argc, char **argv) {
+    int measure = argc > 1 && strcmp(argv[argc - 1], "--measure") == 0;
+    if (measure) --argc;
     if (argc > 2) return 19;
     setvbuf(stdout, NULL, _IONBF, 0);
     puts("GRAPHICS_PROCESS_STARTED");
@@ -186,8 +227,6 @@ int main(int argc, char **argv) {
     printf("TEXTURE_PIXEL %06x\n", color);
     if (color != 0x848284) return 37;
     if (FAILED(IDirect3DDevice9_Present(device, NULL, NULL, NULL, NULL))) return 38;
-    IDirect3DDevice9_SetTexture(device, 0, NULL);
-    IDirect3DTexture9_Release(texture);
     const char *renderer = getenv("GALLIUM_DRIVER");
     if (renderer && strcmp(renderer, "virpipe") == 0) {
         IDirect3DSurface9 *front = NULL;
@@ -205,9 +244,18 @@ int main(int argc, char **argv) {
         printf("FRONT_PIXEL %06x\n", color);
         if (color != 0x848284) return 44;
     }
+    unsigned long times[3] = {0};
+    const char *timing_error = measure ? measure_frames(device, copy, times) : NULL;
+    IDirect3DDevice9_SetTexture(device, 0, NULL);
+    IDirect3DTexture9_Release(texture);
     if (argc == 2) {
         int effects = check_effects(device, argv[1]);
         if (effects) return effects;
+    }
+    // Report after effect validation so verbose driver logs cannot evict the timings.
+    if (measure) {
+        if (timing_error) printf("\nGRAPHICS_TIMING_UNAVAILABLE %s\n", timing_error);
+        else printf("\nGRAPHICS_BATCH_US %lu %lu %lu\n", times[0], times[1], times[2]);
     }
     puts("GRAPHICS_READY");
     IDirect3DSurface9_Release(copy); IDirect3DSurface9_Release(target);

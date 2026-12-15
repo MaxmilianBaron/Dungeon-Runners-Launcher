@@ -9,6 +9,7 @@ final class LowMemoryTextures implements Closeable {
     private static final int HEADER = 128;
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private final int limit;
+    private final boolean compactEffects;
     private final byte[] scratch = new byte[MAX_BYTES];
     private final Inflater inflater = new Inflater();
     private final Deflater deflater = new Deflater(Deflater.BEST_SPEED);
@@ -19,8 +20,13 @@ final class LowMemoryTextures implements Closeable {
     LowMemoryTextures() { this(128); }
 
     LowMemoryTextures(int limit) {
+        this(limit, false);
+    }
+
+    LowMemoryTextures(int limit, boolean compactEffects) {
         if (limit != 128 && limit != 64) throw new IllegalArgumentException("Invalid texture limit.");
         this.limit = limit;
+        this.compactEffects = compactEffects;
     }
 
     static boolean enabled(long memoryBytes) {
@@ -32,8 +38,7 @@ final class LowMemoryTextures implements Closeable {
         return "Performance".equals(renderingSetting) ? 64 : 128;
     }
 
-    private static boolean interfaceAsset(String name) {
-        String s = name.toLowerCase(Locale.ROOT);
+    private static boolean interfaceAsset(String s) {
         return s.startsWith("ui") || s.contains("ingameui") || s.contains("newui")
             || s.contains("font") || s.contains("icon") || s.contains("minimap") || s.contains("_map")
             || s.startsWith("load_") || s.startsWith("adframe") || s.startsWith("adbackground")
@@ -42,10 +47,21 @@ final class LowMemoryTextures implements Closeable {
             || s.contains("splash") || s.contains("login") || s.contains("atlas") || s.contains("dialog");
     }
 
+    // Keep base color and geometry detail. Scale secondary effect maps only.
+    int textureLimit(String name) {
+        String s = name.toLowerCase(Locale.ROOT);
+        if (interfaceAsset(s)) return 0;
+        if (compactEffects && (s.startsWith("effect_") || s.contains("_effect_")
+                || s.endsWith("_glow") || s.endsWith("_spec") || s.endsWith("_shadow")
+                || s.endsWith("_normal"))) return 64;
+        return limit;
+    }
+
     // A zero return leaves the stored record byte-for-byte identical.
     int reduce(String name, byte[] stored, int length, int unpacked, int flags) throws IOException {
-        if (unpacked <= (limit == 128 ? 21972 : 5616) || unpacked > MAX_BYTES || length > MAX_BYTES ||
-            (flags != 0 && flags != 1) || interfaceAsset(name)) return 0;
+        if (unpacked <= 5616 || unpacked > MAX_BYTES || length > MAX_BYTES || (flags != 0 && flags != 1)) return 0;
+        int selected = textureLimit(name);
+        if (selected == 0 || (selected == 128 && unpacked <= 21972)) return 0;
         byte[] image = stored;
         if (flags == 1) {
             inflater.reset();
@@ -58,7 +74,7 @@ final class LowMemoryTextures implements Closeable {
             }
             image = scratch;
         } else if (length != unpacked) return 0;
-        int size = skipLevels(image, unpacked);
+        int size = skipLevels(image, unpacked, selected);
         if (size == 0) return 0;
         int result = size;
         if (flags == 1) {
@@ -74,7 +90,7 @@ final class LowMemoryTextures implements Closeable {
         return result;
     }
 
-    private int skipLevels(byte[] dds, int length) {
+    private static int skipLevels(byte[] dds, int length, int limit) {
         if (get(dds, 0) != 0x20534444 || get(dds, 4) != 124 || get(dds, 76) != 32 ||
             (get(dds, 80) & 4) == 0 || get(dds, 112) != 0 || get(dds, 24) > 1) return 0;
         int format = get(dds, 84);
