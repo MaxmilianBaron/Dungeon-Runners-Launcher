@@ -7,6 +7,17 @@ public static partial class SafeFiles
 {
     internal const UnixFileMode ExecutableMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
         UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+    internal static byte[] ReadBounded(string path, long maximum, string error, bool allowEmpty = false)
+    {
+        NoLinks(path);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var length = stream.Length;
+        if (length > maximum || !allowEmpty && length == 0) throw new IOException(error);
+        var bytes = new byte[checked((int)length)];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
     public static string Root(string directory)
     {
         if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory) || directory.StartsWith("\\\\", StringComparison.Ordinal))

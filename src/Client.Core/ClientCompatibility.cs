@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace DungeonRunners.Client;
@@ -58,7 +57,7 @@ public static class ClientCompatibility
     private static readonly Profiles Data = Load();
     public static CompatibilityProfile Installed => Data.Installed;
     public static CompatibilityProfile Legacy => Data.Legacy;
-    public static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+    public static string Hash(ReadOnlySpan<byte> bytes) => Catalog.Hash(bytes);
 
     private static Profiles Load()
     {

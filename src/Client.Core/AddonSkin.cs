@@ -56,7 +56,7 @@ public static class AddonSkin
             package.Position = entry.Offset;
             var stored = new byte[entry.StoredSize];
             package.ReadExactly(stored);
-            if (Hash(stored) != entry.StoredSha256) throw new InvalidDataException("Game UI resource verification failed.");
+            if (Catalog.Hash(stored) != entry.StoredSha256) throw new InvalidDataException("Game UI resource verification failed.");
             byte[] decoded;
             if ((entry.Flags & 1) != 0)
             {
@@ -67,7 +67,7 @@ public static class AddonSkin
                 if (compressed.ReadByte() != -1) throw new InvalidDataException("Oversized game UI resource.");
             }
             else decoded = stored;
-            if (decoded.Length != entry.DecodedSize || Hash(decoded) != entry.DecodedSha256) throw new InvalidDataException("Decoded game UI verification failed.");
+            if (decoded.Length != entry.DecodedSize || Catalog.Hash(decoded) != entry.DecodedSha256) throw new InvalidDataException("Decoded game UI verification failed.");
             data.Add(decoded);
         }
         var components = new List<byte[]>();
@@ -100,10 +100,9 @@ public static class AddonSkin
         foreach (var component in components) writer.Write(component.Length);
         foreach (var component in components) writer.Write(component);
         var result = output.ToArray();
-        if (Hash(result) != manifest.Sha256) throw new InvalidDataException("Addon UI bundle verification failed.");
+        if (Catalog.Hash(result) != manifest.Sha256) throw new InvalidDataException("Addon UI bundle verification failed.");
         token.ThrowIfCancellationRequested();
         return result;
     }
 
-    private static string Hash(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
 }

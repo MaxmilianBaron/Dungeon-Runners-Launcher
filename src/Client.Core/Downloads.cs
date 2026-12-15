@@ -69,8 +69,17 @@ public sealed class Downloads : IDisposable
         }
     }
 
-    public async Task<byte[]> ReadManifestAsync(CancellationToken token)
-        => await ReadAsync(Catalog.Feed, 128 * 1024, value => Catalog.ValidateDownloadUrl(value), token);
+    public Task<byte[]> ReadManifestAsync(CancellationToken token) =>
+        ReadAsync(Catalog.Feed, 128 * 1024, value => Catalog.ValidateDownloadUrl(value), token);
+
+    public async Task<(byte[] Bytes, ClientManifest Manifest)> VerifiedManifestAsync(string publicKey, CancellationToken token)
+    {
+        var bytes = await ReadManifestAsync(token).ConfigureAwait(false);
+        return (bytes, Catalog.Verify(bytes, publicKey));
+    }
+
+    public Func<CancellationToken, Task<byte[]>> ManifestSource(byte[]? cached) =>
+        cached is null ? ReadManifestAsync : _ => Task.FromResult(cached);
 
     public async Task<byte[]> ReadAsync(string url, int limit, Func<string, Uri> validate, CancellationToken token)
     {

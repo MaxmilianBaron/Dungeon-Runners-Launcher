@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -42,8 +41,6 @@ public sealed class GraphicsBackend
         "9319b0964b0c6a020f26380689e7f57a0e529ea3911935d7b7bb69d4c7ebd0f7"
     };
     private sealed record Settings(int Schema, string Mode, string? OriginalHash);
-    private sealed record Entry(string Path, string? Before, string? After);
-    private sealed record Journal(string Id, bool Committed, Entry[] Files);
     private readonly Action<string> gameGuard;
     private readonly Action<string>? checkpoint;
 
@@ -97,7 +94,7 @@ public sealed class GraphicsBackend
             if (resolved == GraphicsBackendMode.DgVoodoo && settings is not null && Exists(SafeFiles.Under(root, ConfigPath))
                 && (loader == DgVoodooHash && previous is null || loader is not null && IsAddonLoader(root, loader) && previous == DgVoodooHash))
             {
-                if (settings.OriginalHash is not null && Hash(ReadBytes(Original(root, settings.OriginalHash))) != settings.OriginalHash)
+                if (settings.OriginalHash is not null && Catalog.Hash(ReadBytes(Original(root, settings.OriginalHash))) != settings.OriginalHash)
                     throw new IOException("The original graphics backup is damaged. No graphics files were changed.");
                 return recovered;
             }
@@ -135,7 +132,7 @@ public sealed class GraphicsBackend
         if (originalHash is not null)
         {
             original = ReadBytes(Original(root, originalHash));
-            if (Hash(original) != originalHash) throw new IOException("The original graphics backup is damaged. No graphics files were changed.");
+            if (Catalog.Hash(original) != originalHash) throw new IOException("The original graphics backup is damaged. No graphics files were changed.");
         }
         var activeHash = addons ? previousHash : loaderHash ?? previousHash;
         if (activeHash == OriginalGraphics)
@@ -148,13 +145,13 @@ public sealed class GraphicsBackend
         {
             var wrapper = loaderHash == DgVoodooHash ? before[LoaderPath] : previousHash == DgVoodooHash ? before[PreviousPath] : null;
             wrapper ??= await DownloadAsync(root, downloads, progress, token);
-            if (wrapper.Length != WrapperSize || Hash(wrapper) != DgVoodooHash) throw new InvalidDataException("The dgVoodoo graphics library failed verification.");
+            if (wrapper.Length != WrapperSize || Catalog.Hash(wrapper) != DgVoodooHash) throw new InvalidDataException("The dgVoodoo graphics library failed verification.");
             if (originalHash is not null)
             {
                 var saved = Original(root, originalHash);
                 if (Exists(saved))
                 {
-                    if (Hash(ReadBytes(saved)) != originalHash) throw new IOException("The original graphics backup conflicts with this installation.");
+                    if (Catalog.Hash(ReadBytes(saved)) != originalHash) throw new IOException("The original graphics backup conflicts with this installation.");
                 }
                 else SafeFiles.WriteAtomic(saved, original!);
             }
@@ -197,7 +194,7 @@ public sealed class GraphicsBackend
         using var output = new MemoryStream(WrapperSize);
         await Downloads.CopyLimitedAsync(stream, output, WrapperSize, null, token);
         var bytes = output.ToArray();
-        if (bytes.Length != WrapperSize || Hash(bytes) != DgVoodooHash) throw new InvalidDataException("The official graphics library failed verification.");
+        if (bytes.Length != WrapperSize || Catalog.Hash(bytes) != DgVoodooHash) throw new InvalidDataException("The official graphics library failed verification.");
         return bytes;
     }
 
@@ -212,7 +209,7 @@ public sealed class GraphicsBackend
     private void Apply(string root, IReadOnlyDictionary<string, byte[]?> files, IReadOnlyDictionary<string, byte[]?> before, CancellationToken token, IProgress<ProgressInfo>? progress, Action? committing)
     {
         if (files.Count == 0) return;
-        var journal = new Journal(Guid.NewGuid().ToString("N"), false, files.Select(p => new Entry(p.Key, Digest(before[p.Key]), Digest(p.Value))).ToArray());
+        var journal = FileJournal.Create(files.Select(p => new FileChange(p.Key, Digest(before[p.Key]), Digest(p.Value))).ToArray());
         var backup = Backup(root, journal.Id);
         foreach (var entry in journal.Files)
             if (entry.Before is not null) SafeFiles.WriteAtomic(SafeFiles.Under(backup, entry.Path), before[entry.Path]!);
@@ -222,7 +219,7 @@ public sealed class GraphicsBackend
             if (Current(root, entry.Path) != entry.Before) throw new IOException("Graphics files changed before the operation started.");
         if (Pending(root)) throw new IOException("Recover the previous graphics operation first.");
         committing?.Invoke();
-        SafeFiles.WriteAtomic(SafeFiles.Under(root, JournalPath), JsonSerializer.SerializeToUtf8Bytes(journal, Catalog.Json));
+        journal.Save(root, JournalPath);
         try
         {
             checkpoint?.Invoke("journal");
@@ -239,7 +236,7 @@ public sealed class GraphicsBackend
             }
             token.ThrowIfCancellationRequested();
             checkpoint?.Invoke("commit");
-            SafeFiles.WriteAtomic(SafeFiles.Under(root, JournalPath), JsonSerializer.SerializeToUtf8Bytes(journal with { Committed = true }, Catalog.Json));
+            (journal with { Committed = true }).Save(root, JournalPath);
             Recover(root);
         }
         catch { Recover(root); throw; }
@@ -251,34 +248,17 @@ public sealed class GraphicsBackend
         if (!Exists(path)) return false;
         var data = ReadBytes(path);
         if (data.Length > 16384) throw new IOException("Invalid graphics recovery journal size.");
-        var journal = JsonSerializer.Deserialize<Journal>(data, Catalog.Json) ?? throw new IOException("Invalid graphics recovery journal.");
-        if (journal.Id is null || journal.Id.Length != 32 || !journal.Id.All(Uri.IsHexDigit) || journal.Files is null || journal.Files.Length is < 1 or > 4
-            || journal.Files.Any(e => e is null || !Allowed(e.Path) || e.Before is null && e.After is null || e.Before is not null && !Catalog.IsHash(e.Before) || e.After is not null && !Catalog.IsHash(e.After)
-                || (e.Path is LoaderPath or PreviousPath) && (e.Before is not null && !Known(e.Before) || e.After is not null && !Known(e.After)))
-            || journal.Files.Select(e => e.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != journal.Files.Length)
+        var journal = JsonSerializer.Deserialize<FileJournal>(data, Catalog.Json) ?? throw new IOException("Invalid graphics recovery journal.");
+        if (!journal.IsValid(4, e => Allowed(e.Path) && (e.Path is not (LoaderPath or PreviousPath)
+            || (e.Before is null || Known(e.Before)) && (e.After is null || Known(e.After)))))
             throw new IOException("Invalid graphics recovery journal. No files were changed.");
-        var backup = Backup(root, journal.Id);
-        if (!journal.Committed)
-        {
-            var originals = journal.Files.Where(e => e.Before is not null).ToDictionary(e => e.Path, e => ReadBytes(SafeFiles.Under(backup, e.Path)), StringComparer.Ordinal);
-            foreach (var entry in journal.Files)
+        return journal.Finish(path, Backup(root, journal.Id), ReadBytes,
+            relative => Current(root, relative), (relative, original) =>
             {
-                if (entry.Before is not null && Hash(originals[entry.Path]) != entry.Before) throw new IOException("The graphics recovery backup is damaged.");
-                var current = Current(root, entry.Path);
-                if (current != entry.Before && current != entry.After) throw new IOException("A graphics file was edited after the interrupted operation. The file and backup were preserved.");
-            }
-            foreach (var entry in journal.Files.Reverse())
-            {
-                var current = Current(root, entry.Path);
-                if (current != entry.Before && current != entry.After) throw new IOException("A graphics file changed during recovery.");
-                var target = SafeFiles.Under(root, entry.Path);
-                if (entry.Before is null) { if (Exists(target)) File.Delete(target); }
-                else SafeFiles.WriteAtomic(target, originals[entry.Path]);
-            }
-        }
-        Directory.CreateDirectory(backup);
-        File.Move(path, SafeFiles.Under(backup, journal.Committed ? "installed.json" : "restored.json"));
-        return true;
+                var target = SafeFiles.Under(root, relative);
+                if (original is null) { if (Exists(target)) File.Delete(target); }
+                else SafeFiles.WriteAtomic(target, original);
+            });
     }
 
     private static Settings? ReadSettings(string root) => ReadOptional(root, SettingsPath) is { } bytes ? ParseSettings(bytes) : null;
@@ -346,8 +326,7 @@ public sealed class GraphicsBackend
 
     private static bool Known(string hash) => hash is DgVoodooHash or OriginalGraphics || AddonLoaders.Contains(hash);
     private static bool Allowed(string path) => path is LoaderPath or PreviousPath or ConfigPath or SettingsPath;
-    private static string? Digest(byte[]? bytes) => bytes is null ? null : Hash(bytes);
-    private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+    private static string? Digest(byte[]? bytes) => bytes is null ? null : Catalog.Hash(bytes);
     private static string? Current(string root, string relative) => Digest(ReadOptional(root, relative));
     private static byte[]? ReadOptional(string root, string relative)
     {
@@ -360,13 +339,6 @@ public sealed class GraphicsBackend
         if (Directory.Exists(path)) throw new IOException("A folder is blocking a graphics file.");
         return File.Exists(path);
     }
-    private static byte[] ReadBytes(string path)
-    {
-        SafeFiles.NoLinks(path);
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length > MaximumFile) throw new IOException("A graphics file is too large.");
-        var bytes = new byte[checked((int)stream.Length)];
-        stream.ReadExactly(bytes);
-        return bytes;
-    }
+    private static byte[] ReadBytes(string path) =>
+        SafeFiles.ReadBounded(path, MaximumFile, "A graphics file is too large.", allowEmpty: true);
 }

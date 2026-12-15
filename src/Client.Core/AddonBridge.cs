@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -20,14 +19,7 @@ public static partial class AddonBridge
     private const int MaximumArchive = 32 * 1024 * 1024;
     public static string ManifestName => OperatingSystem.IsMacOS() ? "macOS-package-v2.json" : OperatingSystem.IsLinux() ? "linux-package-v2.json" : "package.json";
 
-    public static Uri ValidateUrl(string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
-            throw new InvalidDataException("Invalid addon download address.");
-        if (url == Api || uri.Host == "github.com" && uri.AbsolutePath.StartsWith(Prefix, StringComparison.Ordinal)
-            || uri.Host is "release-assets.githubusercontent.com" or "objects.githubusercontent.com") return uri;
-        throw new InvalidDataException("Untrusted addon download address.");
-    }
+    public static Uri ValidateUrl(string url) => PublishedRelease.ValidateDownload(url, Api, Prefix, "addon download");
 
     public static AddonAsset ReadAsset(byte[] metadata, bool update) => ReadAsset(metadata, update ? "Update.ps1" : "Dungeon-Runners-Addons.zip");
 
@@ -39,15 +31,9 @@ public static partial class AddonBridge
         var tag = release.GetProperty("tag_name").GetString() ?? "";
         if (!TagPattern().IsMatch(tag) || release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean())
             throw new InvalidDataException("A stable addon release is required.");
-        var matches = release.GetProperty("assets").EnumerateArray().Where(a => a.GetProperty("name").GetString() == name).ToArray();
-        if (matches.Length != 1) throw new InvalidDataException("The addon release is incomplete.");
-        var asset = matches[0];
-        var url = asset.GetProperty("browser_download_url").GetString() ?? "";
-        var size = asset.GetProperty("size").GetInt32();
-        var digest = asset.GetProperty("digest").GetString() ?? "";
-        if (url != "https://github.com" + Prefix + tag + "/" + name || size is <= 0 or > MaximumArchive || !digest.StartsWith("sha256:", StringComparison.Ordinal) || !Catalog.IsHash(digest[7..]))
-            throw new InvalidDataException("The addon release has no valid download checksum.");
-        return new(name, url, size, digest[7..]);
+        var package = PublishedRelease.ReadAsset(release, name, "https://github.com" + Prefix + tag + "/" + name, MaximumArchive,
+            "The addon release is incomplete.", "The addon release has no valid download checksum.");
+        return new(name, package.Url, checked((int)package.Size), package.Sha256);
     }
 
     public static async Task<AddonUpdate?> CheckAsync(string root, Downloads downloads, CancellationToken token)
@@ -121,7 +107,7 @@ public static partial class AddonBridge
 
     private static void VerifyAsset(AddonAsset asset, byte[] bytes)
     {
-        if (bytes.Length != asset.Size || Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() != asset.Sha256)
+        if (bytes.Length != asset.Size || Catalog.Hash(bytes) != asset.Sha256)
             throw new InvalidDataException("Addon download verification failed.");
     }
 

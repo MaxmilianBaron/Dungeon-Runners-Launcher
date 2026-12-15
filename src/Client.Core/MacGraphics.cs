@@ -49,25 +49,6 @@ public static class MacGraphics
     public static bool Configure(string root, Action guard, Action committing, CancellationToken token)
     {
         root = SafeFiles.Root(root);
-        var path = SafeFiles.Under(root, "config/User.cfg");
-        if (File.Exists(path) && new FileInfo(path).Length > 1024 * 1024) throw new IOException("Game display settings are too large.");
-        var previous = File.Exists(path) ? File.ReadAllBytes(path) : null;
-        var applied = Profile(previous);
-        if (previous is not null && previous.SequenceEqual(applied)) return false;
-        token.ThrowIfCancellationRequested();
-        guard();
-        if (previous is not null)
-        {
-            var backup = SafeFiles.Under(root, ".dr-client/backups/mac-display-" + Guid.NewGuid().ToString("N") + ".cfg");
-            SafeFiles.WriteAtomic(backup, previous);
-            if (!File.ReadAllBytes(backup).SequenceEqual(previous)) throw new IOException("The previous display settings could not be backed up.");
-        }
-        var current = File.Exists(path) ? File.ReadAllBytes(path) : null;
-        if (previous is null ? current is not null : current is null || !previous.SequenceEqual(current))
-            throw new IOException("Game display settings changed. Retry the operation.");
-        token.ThrowIfCancellationRequested();
-        committing();
-        SafeFiles.WriteAtomic(path, applied);
-        return true;
+        return DisplaySettings.Apply(root, Profile, "mac-display", () => { guard(); return true; }, token, committing);
     }
 }

@@ -41,7 +41,7 @@ public sealed class AddonRemoval
         var manifest = document.RootElement;
         var loaders = Hashes(manifest, "loaders");
         var graphics = Hashes(manifest, "chainLoaders");
-        var loaderHash = File.Exists(loader) ? Hash(Read(loader)) : null;
+        var loaderHash = File.Exists(loader) ? Catalog.Hash(Read(loader)) : null;
         if (loaderHash is not null && !loaders.Contains(loaderHash) && !graphics.Contains(loaderHash))
             throw new IOException("The installed d3d9.dll is not a recognized addon or graphics library. No files were removed.");
         var originals = new Dictionary<string, byte[]>();
@@ -50,18 +50,18 @@ public sealed class AddonRemoval
         if (loaderHash is not null && !graphics.Contains(loaderHash))
         {
             var bytes = Read(loader);
-            if (Hash(bytes) != loaderHash) throw new IOException("The addon loader changed during verification.");
+            if (Catalog.Hash(bytes) != loaderHash) throw new IOException("The addon loader changed during verification.");
             originals.Add(Loader, bytes);
             var previous = SafeFiles.Under(root, "d3d9.previous.dll");
             if (File.Exists(previous))
             {
                 replacement = Read(previous);
-                if (!graphics.Contains(Hash(replacement)))
+                if (!graphics.Contains(Catalog.Hash(replacement)))
                     throw new IOException("The preserved graphics library is not recognized. No files were removed.");
             }
         }
         if (originals.Count == 0) return new(false, null);
-        var journal = new Journal(Guid.NewGuid().ToString("N"), false, originals.Select(p => new Entry(p.Key, Hash(p.Value), p.Key == Loader && replacement is not null ? Hash(replacement) : null)).ToArray());
+        var journal = new Journal(Guid.NewGuid().ToString("N"), false, originals.Select(p => new Entry(p.Key, Catalog.Hash(p.Value), p.Key == Loader && replacement is not null ? Catalog.Hash(replacement) : null)).ToArray());
         var backup = Backup(root, journal.Id);
         foreach (var entry in journal.Files) SafeFiles.WriteAtomic(SafeFiles.Under(backup, entry.Path), originals[entry.Path]);
         token.ThrowIfCancellationRequested();
@@ -77,7 +77,7 @@ public sealed class AddonRemoval
             foreach (var entry in journal.Files)
             {
                 var target = SafeFiles.Under(root, entry.Path);
-                if (Hash(Read(target)) != entry.Hash) throw new IOException("An addon file changed during removal. Backup preserved.");
+                if (Catalog.Hash(Read(target)) != entry.Hash) throw new IOException("An addon file changed during removal. Backup preserved.");
                 if (entry.ReplacementHash is not null) SafeFiles.WriteAtomic(target, replacement!);
                 else File.Delete(target);
                 checkpoint?.Invoke("remove:" + entry.Path);
@@ -107,17 +107,9 @@ public sealed class AddonRemoval
         return result;
     }
 
-    private static byte[] Read(string path)
-    {
-        SafeFiles.NoLinks(path);
-        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (input.Length is <= 0 or > MaximumFile) throw new IOException("Invalid addon file size. No files were removed.");
-        var bytes = new byte[checked((int)input.Length)];
-        input.ReadExactly(bytes);
-        return bytes;
-    }
+    private static byte[] Read(string path) =>
+        SafeFiles.ReadBounded(path, MaximumFile, "Invalid addon file size. No files were removed.");
 
-    private static string Hash(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
     private static string Backup(string root, string id) => SafeFiles.Under(root, ".dr-client/addon-backups/" + id);
 
     private static void ValidateCurrent(string root, Journal journal, bool recovering)
@@ -126,7 +118,7 @@ public sealed class AddonRemoval
         {
             var target = SafeFiles.Under(root, entry.Path);
             if (Directory.Exists(target)) throw new IOException("An addon file was replaced by a directory. Backup preserved.");
-            var current = File.Exists(target) ? Hash(Read(target)) : null;
+            var current = File.Exists(target) ? Catalog.Hash(Read(target)) : null;
             if (current != entry.Hash && !(recovering && (current is null || current == entry.ReplacementHash)))
                 throw new IOException("An addon file was edited after the operation started. The file and backup were preserved.");
         }
@@ -146,13 +138,13 @@ public sealed class AddonRemoval
         if (!journal.Committed)
         {
             var originals = journal.Files.ToDictionary(e => e.Path, e => Read(SafeFiles.Under(backup, e.Path)));
-            if (journal.Files.Any(e => Hash(originals[e.Path]) != e.Hash)) throw new IOException("Addon recovery backup verification failed.");
+            if (journal.Files.Any(e => Catalog.Hash(originals[e.Path]) != e.Hash)) throw new IOException("Addon recovery backup verification failed.");
             ValidateCurrent(root, journal, true);
             foreach (var entry in journal.Files.Reverse())
             {
                 ValidateCurrent(root, journal, true);
                 var target = SafeFiles.Under(root, entry.Path);
-                if (!File.Exists(target) || Hash(Read(target)) != entry.Hash) SafeFiles.WriteAtomic(target, originals[entry.Path]);
+                if (!File.Exists(target) || Catalog.Hash(Read(target)) != entry.Hash) SafeFiles.WriteAtomic(target, originals[entry.Path]);
             }
         }
         File.Move(path, SafeFiles.Under(backup, journal.Committed ? "removed.json" : "restored.json"));

@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace DungeonRunners.Client;
@@ -7,8 +6,6 @@ public sealed class AndroidAddons
 {
     private const string JournalPath = ".dr-client/android-addon-install.json";
     private const int MaximumFile = 32 * 1024 * 1024;
-    private sealed record Entry(string Path, string? Before, string? After);
-    private sealed record Journal(string Id, bool Committed, Entry[] Files);
     private readonly Action<string> guard;
     private readonly Action<string>? checkpoint;
 
@@ -52,21 +49,21 @@ public sealed class AndroidAddons
             if (File.Exists(loader))
             {
                 var current = Read(loader);
-                var hash = Hash(current);
+                var hash = Catalog.Hash(current);
                 var known = manifest.GetProperty("loaders").EnumerateArray().Any(v => v.GetString() == hash);
                 var graphics = manifest.GetProperty("chainLoaders").EnumerateArray().Any(v => v.GetString() == hash);
                 if (!known && !graphics) throw new IOException("An unknown d3d9.dll is installed. It was left untouched.");
                 if (graphics)
                 {
                     var previous = SafeFiles.Under(root, "d3d9.previous.dll");
-                    if (File.Exists(previous) && Hash(Read(previous)) != hash) throw new IOException("A different graphics backup already exists.");
+                    if (File.Exists(previous) && Catalog.Hash(Read(previous)) != hash) throw new IOException("A different graphics backup already exists.");
                     files.Add("d3d9.previous.dll", current);
                 }
             }
             foreach (var file in files.Keys.ToArray())
             {
                 var path = SafeFiles.Under(root, file);
-                if (File.Exists(path) && (Preserve(file) || Hash(Read(path)) == Hash(files[file]))) files.Remove(file);
+                if (File.Exists(path) && (Preserve(file) || Catalog.Hash(Read(path)) == Catalog.Hash(files[file]))) files.Remove(file);
             }
             if (selection is not null)
                 foreach (var addon in AddonCatalog.All.Where(a => !selection.Contains(a.Id)))
@@ -97,7 +94,7 @@ public sealed class AndroidAddons
             var expected = item.GetProperty("sha256").GetString();
             if (!Allowed(relative) || relative == "d3d9.previous.dll" || !Catalog.IsHash(expected)) throw new InvalidDataException("Invalid addon file identity.");
             var bytes = Read(SafeFiles.Under(stage, relative));
-            if (Hash(bytes) != expected || !result.TryAdd(relative, bytes)) throw new InvalidDataException("Addon file verification failed.");
+            if (Catalog.Hash(bytes) != expected || !result.TryAdd(relative, bytes)) throw new InvalidDataException("Addon file verification failed.");
         }
         if (!result.ContainsKey("d3d9.dll") || !result.ContainsKey("Addons/Runtime/Addons.dll") || !result.ContainsKey("Addons/Runtime/ui-resources.json")) throw new InvalidDataException("Addon runtime is missing.");
         var licenses = SafeFiles.Under(stage, "Addons/Licenses");
@@ -116,15 +113,15 @@ public sealed class AndroidAddons
         if (files.Count == 0) return 0;
         if (files.TryGetValue(AddonCatalog.SelectionPath, out var selection)) AddonCatalog.ParseSelection(selection);
         if (files.Count > 160 || files.Any(p => !Allowed(p.Key) || p.Value.Length > MaximumFile || p.Value.Length == 0 && !AddonCatalog.DefinitionPath(p.Key))) throw new InvalidDataException("Invalid addon transaction.");
-        var entries = files.Select(p => new Entry(p.Key, Current(root, p.Key), p.Value.Length == 0 ? null : Hash(p.Value))).ToArray();
+        var entries = files.Select(p => new FileChange(p.Key, Current(root, p.Key), p.Value.Length == 0 ? null : Catalog.Hash(p.Value))).ToArray();
         if (entries.Any(e => e.Before is null && e.After is null)) throw new InvalidDataException("The addon selected for removal is missing.");
-        var journal = new Journal(Guid.NewGuid().ToString("N"), false, entries);
+        var journal = FileJournal.Create(entries);
         var backup = Backup(root, journal.Id);
         foreach (var entry in entries)
             if (entry.Before is not null)
             {
                 var original = Read(SafeFiles.Under(root, entry.Path), allowEmpty: true);
-                if (Hash(original) != entry.Before) throw new IOException("An addon file changed before installation.");
+                if (Catalog.Hash(original) != entry.Before) throw new IOException("An addon file changed before installation.");
                 SafeFiles.WriteAtomic(SafeFiles.Under(backup, entry.Path), original);
             }
         token.ThrowIfCancellationRequested();
@@ -132,7 +129,7 @@ public sealed class AndroidAddons
         if (Pending(root)) throw new IOException("Recover the interrupted addon operation first.");
         foreach (var entry in entries)
             if (Current(root, entry.Path) != entry.Before) throw new IOException("An addon file changed before installation.");
-        SafeFiles.WriteAtomic(SafeFiles.Under(root, JournalPath), JsonSerializer.SerializeToUtf8Bytes(journal, Catalog.Json));
+        journal.Save(root, JournalPath);
         try
         {
             checkpoint?.Invoke("journal");
@@ -147,7 +144,7 @@ public sealed class AndroidAddons
                 checkpoint?.Invoke("write:" + entry.Path);
             }
             token.ThrowIfCancellationRequested();
-            SafeFiles.WriteAtomic(SafeFiles.Under(root, JournalPath), JsonSerializer.SerializeToUtf8Bytes(journal with { Committed = true }, Catalog.Json));
+            (journal with { Committed = true }).Save(root, JournalPath);
             Recover(root);
             return entries.Length;
         }
@@ -159,33 +156,18 @@ public sealed class AndroidAddons
         var path = SafeFiles.Under(root, JournalPath);
         if (!File.Exists(path)) return false;
         if (new FileInfo(path).Length > 128 * 1024) throw new IOException("Invalid addon journal size.");
-        var journal = JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(path), Catalog.Json) ?? throw new IOException("Invalid addon journal.");
-        if (journal.Id is null || journal.Id.Length != 32 || !journal.Id.All(Uri.IsHexDigit) || journal.Files is null || journal.Files.Length is < 1 or > 160
-            || journal.Files.Any(e => e is null || !Allowed(e.Path) || (e.After is null ? (e.Path != AddonCatalog.SelectionPath && !AddonCatalog.DefinitionPath(e.Path)) || e.Before is null : !Catalog.IsHash(e.After)) || e.Before is not null && !Catalog.IsHash(e.Before))
-            || journal.Files.Select(e => e.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != journal.Files.Length)
+        var journal = JsonSerializer.Deserialize<FileJournal>(File.ReadAllBytes(path), Catalog.Json) ?? throw new IOException("Invalid addon journal.");
+        if (!journal.IsValid(160, e => Allowed(e.Path) &&
+            (e.After is not null || e.Path == AddonCatalog.SelectionPath || AddonCatalog.DefinitionPath(e.Path))))
             throw new IOException("Invalid addon journal entries.");
-        var backup = Backup(root, journal.Id);
-        if (!journal.Committed)
-        {
-            var originals = journal.Files.Where(e => e.Before is not null).ToDictionary(e => e.Path, e => Read(SafeFiles.Under(backup, e.Path), allowEmpty: true));
-            foreach (var entry in journal.Files)
+        return journal.Finish(path, Backup(root, journal.Id), file => Read(file, allowEmpty: true),
+            relative => Current(root, relative), (relative, original) =>
             {
-                if (entry.Before is not null && Hash(originals[entry.Path]) != entry.Before) throw new IOException("Addon rollback backup is damaged.");
-                var current = Current(root, entry.Path);
-                if (current != entry.Before && current != entry.After) throw new IOException("An addon was edited during installation. Files and backups were preserved.");
-            }
-            foreach (var entry in journal.Files.Reverse())
-            {
-                var current = Current(root, entry.Path);
-                if (current != entry.Before && current != entry.After) throw new IOException("An addon changed during recovery.");
-                if (entry.Before is null) { if (File.Exists(SafeFiles.Under(root, entry.Path))) File.Delete(SafeFiles.Under(root, entry.Path)); }
-                else SafeFiles.WriteAtomic(SafeFiles.Under(root, entry.Path), originals[entry.Path],
-                    entry.Path is "Addons/Update.sh" or "Addons/Update.command" ? SafeFiles.ExecutableMode : null);
-            }
-        }
-        Directory.CreateDirectory(backup);
-        File.Move(path, SafeFiles.Under(backup, journal.Committed ? "installed.json" : "restored.json"));
-        return true;
+                var target = SafeFiles.Under(root, relative);
+                if (original is null) { if (File.Exists(target)) File.Delete(target); }
+                else SafeFiles.WriteAtomic(target, original,
+                    relative is "Addons/Update.sh" or "Addons/Update.command" ? SafeFiles.ExecutableMode : null);
+            });
     }
 
     private static bool Allowed(string? path) => path is not null && (path is "d3d9.dll" or "d3d9.previous.dll" or "Addons/Runtime/Addons.dll" or "Addons/Runtime/ui.bin" or "Addons/Runtime/ui-resources.json" or "Addons/Runtime/Update.ps1" or "Addons/Update.cmd" or "Addons/Update.sh" or "Addons/Update.command" or "Addons/Runtime/macOS.py" or AddonCatalog.SelectionPath
@@ -216,16 +198,8 @@ public sealed class AndroidAddons
     private static string? Current(string root, string relative)
     {
         var path = SafeFiles.Under(root, relative);
-        return File.Exists(path) ? Hash(Read(path, allowEmpty: true)) : null;
+        return File.Exists(path) ? Catalog.Hash(Read(path, allowEmpty: true)) : null;
     }
-    private static byte[] Read(string path, bool allowEmpty = false)
-    {
-        SafeFiles.NoLinks(path);
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length > MaximumFile || !allowEmpty && stream.Length == 0) throw new IOException("Invalid addon file size.");
-        var bytes = new byte[checked((int)stream.Length)];
-        stream.ReadExactly(bytes);
-        return bytes;
-    }
-    private static string Hash(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+    private static byte[] Read(string path, bool allowEmpty = false) =>
+        SafeFiles.ReadBounded(path, MaximumFile, "Invalid addon file size.", allowEmpty);
 }

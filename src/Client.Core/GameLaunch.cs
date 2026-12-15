@@ -7,18 +7,21 @@ public static class GameLaunch
 {
     public static bool IsRunning()
     {
-        foreach (var process in Process.GetProcesses())
+        var processes = Process.GetProcesses();
+        try
         {
-            using (process)
+            foreach (var process in processes)
             {
                 try
                 {
-                    if (process.ProcessName.Equals("DungeonRunners", StringComparison.OrdinalIgnoreCase) || process.ProcessName.StartsWith("DungeonRunners.", StringComparison.OrdinalIgnoreCase)) return true;
+                    var name = process.ProcessName;
+                    if (name.Equals("DungeonRunners", StringComparison.OrdinalIgnoreCase) || name.StartsWith("DungeonRunners.", StringComparison.OrdinalIgnoreCase)) return true;
                 }
                 catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
             }
+            return false;
         }
-        return false;
+        finally { foreach (var process in processes) process.Dispose(); }
     }
 
     public static void EnsureClosed(string root)

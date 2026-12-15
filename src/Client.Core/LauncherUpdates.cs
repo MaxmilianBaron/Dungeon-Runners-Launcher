@@ -24,10 +24,9 @@ public static partial class LauncherUpdates
 
     public static Uri ValidateUrl(string value)
     {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
-            throw new InvalidDataException("Invalid launcher download URL.");
+        var uri = PublishedRelease.Https(value, "Invalid launcher download URL.");
         if (value == Api || uri.Host == "github.com" && value.StartsWith(Prefix, StringComparison.Ordinal)
-            || uri.Host is "release-assets.githubusercontent.com" or "objects.githubusercontent.com") return uri;
+            || PublishedRelease.IsAssetHost(uri)) return uri;
         throw new InvalidDataException("Launcher downloads must come from the project release.");
     }
 
@@ -44,17 +43,10 @@ public static partial class LauncherUpdates
             release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean())
             throw new InvalidDataException("The launcher release is not stable.");
         var name = AssetName(runtime);
-        var assets = release.GetProperty("assets").EnumerateArray().Where(a => a.GetProperty("name").GetString() == name).ToArray();
-        if (assets.Length != 1) throw new InvalidDataException("The launcher update for this platform is unavailable.");
-        var asset = assets[0];
-        var url = asset.GetProperty("browser_download_url").GetString() ?? "";
-        var digest = asset.GetProperty("digest").GetString() ?? "";
-        var size = asset.GetProperty("size").GetInt64();
-        if (url != Prefix + tag + "/" + name || size <= 0 || size > 256 * 1024 * 1024 || !digest.StartsWith("sha256:", StringComparison.Ordinal) || !Catalog.IsHash(digest[7..]))
-            throw new InvalidDataException("The launcher update is missing its verified identity.");
-        ValidateUrl(url);
-        var hash = digest[7..];
-        return new(tag.TrimStart('v', 'V'), new(name, url, size, hash, Array.Empty<ClientFile>()), hash != currentHash);
+        var package = PublishedRelease.ReadAsset(release, name, Prefix + tag + "/" + name, 256 * 1024 * 1024,
+            "The launcher update for this platform is unavailable.", "The launcher update is missing its verified identity.");
+        ValidateUrl(package.Url);
+        return new(tag.TrimStart('v', 'V'), package, package.Sha256 != currentHash);
     }
 
     public static async Task<LauncherUpdate> CheckAsync(string executable, Downloads downloads, CancellationToken token)

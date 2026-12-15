@@ -19,7 +19,7 @@ public static class GameTaskbar
                 try
                 {
                     if (!WindowsGameProcess.Matches(process, root)) continue;
-                    var window = FindWindow(process.Id);
+                    var window = WindowsGameProcess.FindWindow(process.Id, visibleOnly: false);
                     if (window != IntPtr.Zero) Configure(process, root, window);
                 }
                 catch (InvalidOperationException) { }
@@ -36,7 +36,7 @@ public static class GameTaskbar
         {
             process.Refresh();
             if (process.HasExited) throw new IOException($"The game closed before its window opened (exit 0x{process.ExitCode:X8}).");
-            var window = FindWindow(process.Id);
+            var window = WindowsGameProcess.FindWindow(process.Id, visibleOnly: false);
             if (window != IntPtr.Zero)
             {
                 Configure(process, root, window);
@@ -52,7 +52,7 @@ public static class GameTaskbar
     {
         var launcher = SafeFiles.Under(root, "DungeonRunnersLauncher.exe");
         if (!WindowsGameProcess.Matches(process, root) || !File.Exists(launcher)) throw new IOException("The game and launcher must belong to the same installation.");
-        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out var owner) == 0 || owner != process.Id) throw new IOException("The game window is no longer available.");
+        if (window == IntPtr.Zero || !WindowsGameProcess.OwnsWindow(window, process.Id)) throw new IOException("The game window is no longer available.");
         var id = "DungeonRunners.Game." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToUpperInvariant())))[..24];
         var values = new[] { "\"" + launcher + "\"", launcher + ",0", "Dungeon Runners", id };
         var interfaceId = typeof(IPropertyStore).GUID;
@@ -92,22 +92,6 @@ public static class GameTaskbar
         }
     }
 
-    [SupportedOSPlatform("windows")]
-    private static IntPtr FindWindow(int processId)
-    {
-        var result = IntPtr.Zero;
-        var name = new StringBuilder(64);
-        EnumWindows((window, _) =>
-        {
-            if (GetWindowThreadProcessId(window, out var owner) == 0 || owner != processId) return true;
-            name.Clear();
-            if (GetClassNameW(window, name, name.Capacity) == 0 || name.ToString() != "DRMainWindow") return true;
-            result = window;
-            return false;
-        }, IntPtr.Zero);
-        return result;
-    }
-
     [StructLayout(LayoutKind.Sequential)]
     private struct PropertyKey
     {
@@ -135,13 +119,6 @@ public static class GameTaskbar
 
     [DllImport("shell32.dll", PreserveSig = true)]
     private static extern int SHGetPropertyStoreForWindow(IntPtr window, ref Guid interfaceId, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
-    private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
-    [DllImport("user32.dll")]
-    private static extern bool EnumWindows(WindowCallback callback, IntPtr parameter);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetClassNameW(IntPtr window, StringBuilder name, int maximum);
     [DllImport("ole32.dll")]
     private static extern int PropVariantClear(ref PropertyValue value);
 }

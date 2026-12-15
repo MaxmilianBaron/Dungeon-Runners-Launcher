@@ -100,9 +100,11 @@ public static partial class Catalog
         return JsonSerializer.SerializeToUtf8Bytes(new SignedManifest(Convert.ToBase64String(payload), Convert.ToBase64String(signature)), Json);
     }
 
+    public static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
     public static async Task<string> HashAsync(string path, CancellationToken token = default)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, true);
-        return Convert.ToHexString(await SHA256.HashDataAsync(stream, token)).ToLowerInvariant();
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token));
     }
 }

@@ -66,6 +66,7 @@ try
     Check(!launched, "Play accepted same-length damaged game data.");
     await Apply(installer, after);
     Check(Read(dataPath).SequenceEqual(after.Data), "Repair did not restore verified bytes.");
+    LauncherChecks.Run(root, scratch, publicKey);
     await CheckLauncherReplacement();
     Console.WriteLine("PASS manifest rollback, offline recovery, corruption detection, Repair and interrupted launcher replacement.");
 }

@@ -1,7 +1,46 @@
+using System.Text.Json;
+
 namespace DungeonRunners.Client;
 
 internal static class PublishedRelease
 {
+    public static Uri Https(string value, string error)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
+            !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
+            throw new InvalidDataException(error);
+        return uri;
+    }
+
+    public static bool IsAssetHost(Uri uri) => uri.Host is "release-assets.githubusercontent.com" or "objects.githubusercontent.com";
+
+    public static Uri ValidateDownload(string value, string api, string pathPrefix, string description)
+    {
+        var uri = Https(value, $"Invalid {description} address.");
+        if (value == api || uri.Host == "github.com" && uri.AbsolutePath.StartsWith(pathPrefix, StringComparison.Ordinal)
+            || IsAssetHost(uri)) return uri;
+        throw new InvalidDataException($"Untrusted {description} address.");
+    }
+
+    public static ClientPackage ReadAsset(JsonElement release, string name, string expectedUrl, int limit,
+        string missing, string invalid)
+    {
+        JsonElement asset = default;
+        foreach (var candidate in release.GetProperty("assets").EnumerateArray())
+        {
+            if (candidate.GetProperty("name").GetString() != name) continue;
+            if (asset.ValueKind != JsonValueKind.Undefined) throw new InvalidDataException(missing);
+            asset = candidate;
+        }
+        if (asset.ValueKind == JsonValueKind.Undefined) throw new InvalidDataException(missing);
+        var url = asset.GetProperty("browser_download_url").GetString();
+        var digest = asset.GetProperty("digest").GetString() ?? "";
+        var size = asset.GetProperty("size").GetInt64();
+        if (url != expectedUrl || size <= 0 || size > limit || !digest.StartsWith("sha256:", StringComparison.Ordinal)
+            || !Catalog.IsHash(digest[7..])) throw new InvalidDataException(invalid);
+        return new(name, expectedUrl, size, digest[7..], Array.Empty<ClientFile>());
+    }
+
     public static async Task<(byte[] Bytes, string Tag, string BaseUrl)> ReadAsync(
         string repositoryUrl, string asset, int limit, Downloads downloads, CancellationToken token)
     {
@@ -12,9 +51,7 @@ internal static class PublishedRelease
         Uri Validate(string value)
         {
             if (tag is null && value == latest) return new Uri(latest);
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
-                !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
-                throw new InvalidDataException("Invalid release download address.");
+            var uri = Https(value, "Invalid release download address.");
             if (tag is null)
             {
                 if (!value.StartsWith(prefix, StringComparison.Ordinal) || uri.Query.Length != 0)
@@ -25,7 +62,7 @@ internal static class PublishedRelease
                 tag = segments[0];
                 versioned = prefix + tag + "/";
             }
-            if (value != versioned + asset && uri.Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
+            if (value != versioned + asset && !IsAssetHost(uri))
                 throw new InvalidDataException("The download changed its release address.");
             return uri;
         }

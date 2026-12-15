@@ -31,14 +31,15 @@ public sealed class Installer
         this.availableSpace = availableSpace;
     }
 
-    public ClientManifest? InstalledManifest(string directory)
+    public ClientManifest? InstalledManifest(string directory) => InstalledManifest(directory, out _);
+
+    public ClientManifest? InstalledManifest(string directory, out byte[]? signedBytes)
     {
-        var root = SafeFiles.Root(directory);
-        var saved = ReadInstalledManifest(root);
-        return saved is null ? null : Catalog.Verify(saved, publicKey);
+        signedBytes = ReadInstalledManifest(SafeFiles.Root(directory));
+        return signedBytes is null ? null : Catalog.Verify(signedBytes, publicKey);
     }
 
-    private static byte[]? ReadInstalledManifest(string root)
+    internal static byte[]? ReadInstalledManifest(string root)
     {
         var state = SafeFiles.Under(root, ManifestPath);
         if (!File.Exists(state)) return null;
@@ -71,13 +72,15 @@ public sealed class Installer
         var executable = manifest.Packages.SelectMany(p => p.Files).Single(f => f.Path == "DungeonRunners.exe");
         var executablePath = SafeFiles.Under(root, executable.Path);
         byte[]? originalImage = null;
+        string? originalHash = null;
         byte[]? updatedImage = null;
         if (ClientCompatibility.Handles(executable) && File.Exists(executablePath))
         {
             originalImage = ClientCompatibility.Read(executablePath);
+            originalHash = Catalog.Hash(originalImage);
             if (restore is not null)
             {
-                if (root != restore.Root || ClientCompatibility.Hash(originalImage) != restore.ImageHash || !restore.CanRestore)
+                if (root != restore.Root || originalHash != restore.ImageHash || !restore.CanRestore)
                     throw new IOException("The executable changed or has an unsupported layout. No client changes were made.");
                 restore.Profile.Validate();
             }
@@ -104,11 +107,7 @@ public sealed class Installer
             pending.Add(file.Path);
         }
         var selected = manifest.Packages.Where(p => p.Files.Any(f => pending.Contains(f.Path))).ToArray();
-        var need = selected.Sum(p => p.Size + p.Files.Sum(f => f.Size)) + pending.Sum(p => File.Exists(SafeFiles.Under(root, p)) ? new FileInfo(SafeFiles.Under(root, p)).Length : 0L) + 32L * 1024 * 1024;
-        long? free;
-        if (availableSpace is not null) free = availableSpace(root);
-        else { var drive = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(root)! : root); free = drive.IsReady ? drive.AvailableFreeSpace : null; }
-        if (free < need) throw new IOException("Not enough free disk space for a safe update.");
+        CheckSpace(root, selected, pending);
         var transaction = SafeFiles.Under(work, "transaction");
         Directory.CreateDirectory(transaction);
         var stage = SafeFiles.Under(transaction, "new");
@@ -132,36 +131,15 @@ public sealed class Installer
                     updatedImage = restore.Profile.Restore(originalImage, File.ReadAllBytes(SafeFiles.Under(stage, executable.Path)));
                     updatedImage = ClientCompatibility.PrepareUpdate(root, updatedImage);
                 }
-                if (await Catalog.HashAsync(executablePath, token) != ClientCompatibility.Hash(originalImage)) throw new IOException("The executable changed during the update.");
+                if (await Catalog.HashAsync(executablePath, token) != originalHash) throw new IOException("The executable changed during the update.");
                 SafeFiles.WriteAtomic(SafeFiles.Under(stage, executable.Path), updatedImage!);
             }
-            var configPath = SafeFiles.Under(root, "config/DungeonRunners.cfg");
-            var originalConfig = File.Exists(configPath) ? File.ReadAllBytes(configPath) : null;
-            var connectionConfig = SafeFiles.RebornConfig(originalConfig);
-            if (originalConfig is null || !originalConfig.SequenceEqual(connectionConfig))
-            {
-                pending.Add("config/DungeonRunners.cfg");
-                SafeFiles.WriteAtomic(SafeFiles.Under(stage, "config/DungeonRunners.cfg"), connectionConfig);
-            }
-            var entries = new List<TransactionFile>();
-            foreach (var name in pending.Order(StringComparer.Ordinal))
-            {
-                var target = SafeFiles.Under(root, name);
-                var source = SafeFiles.Under(stage, name);
-                if (name == executable.Path && originalImage is not null && await Catalog.HashAsync(target, token) != ClientCompatibility.Hash(originalImage)) throw new IOException("The executable changed during the update.");
-                entries.Add(new(name, File.Exists(target), File.Exists(target) ? await Catalog.HashAsync(target, token) : null, await Catalog.HashAsync(source, token)));
-            }
-            var saved = ReadInstalledManifest(root);
-            if (saved is null || !saved.AsSpan().SequenceEqual(signedManifest))
-            {
-                SafeFiles.WriteAtomic(SafeFiles.Under(stage, ManifestPath), signedManifest);
-                var previousHash = saved is null ? null : ClientCompatibility.Hash(saved);
-                entries.Add(new(ManifestPath, saved is not null, previousHash, ClientCompatibility.Hash(signedManifest)));
-            }
+            StageConfiguration(root, stage, pending);
+            var entries = await PlanTransactionAsync(root, stage, pending, originalHash, signedManifest, token);
             token.ThrowIfCancellationRequested();
             gameGuard(root);
-            if (originalImage is not null && await Catalog.HashAsync(executablePath, token) != ClientCompatibility.Hash(originalImage)) throw new IOException("The executable changed during the update.");
-            SafeFiles.WriteAtomic(SafeFiles.Under(transaction, "journal.json"), JsonSerializer.SerializeToUtf8Bytes(new Transaction(false, entries.ToArray()), Catalog.Json));
+            if (originalImage is not null && await Catalog.HashAsync(executablePath, token) != originalHash) throw new IOException("The executable changed during the update.");
+            SafeFiles.WriteAtomic(SafeFiles.Under(transaction, "journal.json"), JsonSerializer.SerializeToUtf8Bytes(new Transaction(false, entries), Catalog.Json));
             progress?.Report(new("Installing", "Finishing the update safely. Please keep the launcher open."));
             checkpoint?.Invoke("journal");
             if (originalImage is not null && pending.Contains(executable.Path)) ClientCompatibility.Backup(root, originalImage);
@@ -184,7 +162,7 @@ public sealed class Installer
             }
             CreateRuntimeFolders(root);
             checkpoint?.Invoke("commit");
-            SafeFiles.WriteAtomic(SafeFiles.Under(transaction, "journal.json"), JsonSerializer.SerializeToUtf8Bytes(new Transaction(true, entries.ToArray()), Catalog.Json));
+            SafeFiles.WriteAtomic(SafeFiles.Under(transaction, "journal.json"), JsonSerializer.SerializeToUtf8Bytes(new Transaction(true, entries), Catalog.Json));
             SafeFiles.DeleteOwnedTree(work, transaction);
             foreach (var archive in archives)
                 if (archive.StartsWith(SafeFiles.Under(work, "cache") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) File.Delete(archive);
@@ -195,6 +173,55 @@ public sealed class Installer
             await RecoverAsync(root);
             throw;
         }
+    }
+
+    private void CheckSpace(string root, ClientPackage[] selected, HashSet<string> pending)
+    {
+        var need = selected.Sum(p => p.Size + p.Files.Sum(f => f.Size)) + 32L * 1024 * 1024;
+        foreach (var name in pending)
+        {
+            var file = new FileInfo(SafeFiles.Under(root, name));
+            if (file.Exists) need = checked(need + file.Length);
+        }
+        long? free;
+        if (availableSpace is not null) free = availableSpace(root);
+        else { var drive = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(root)! : root); free = drive.IsReady ? drive.AvailableFreeSpace : null; }
+        if (free < need) throw new IOException("Not enough free disk space for a safe update.");
+    }
+
+    private static void StageConfiguration(string root, string stage, HashSet<string> pending)
+    {
+        var configPath = SafeFiles.Under(root, "config/DungeonRunners.cfg");
+        var originalConfig = File.Exists(configPath) ? File.ReadAllBytes(configPath) : null;
+        var connectionConfig = SafeFiles.RebornConfig(originalConfig);
+        if (originalConfig is null || !originalConfig.SequenceEqual(connectionConfig))
+        {
+            pending.Add("config/DungeonRunners.cfg");
+            SafeFiles.WriteAtomic(SafeFiles.Under(stage, "config/DungeonRunners.cfg"), connectionConfig);
+        }
+    }
+
+    private static async Task<TransactionFile[]> PlanTransactionAsync(string root, string stage, HashSet<string> pending,
+        string? originalHash, byte[] signedManifest, CancellationToken token)
+    {
+        var entries = new List<TransactionFile>();
+        foreach (var name in pending.Order(StringComparer.Ordinal))
+        {
+            var target = SafeFiles.Under(root, name);
+            var source = SafeFiles.Under(stage, name);
+            var previous = File.Exists(target) ? await Catalog.HashAsync(target, token) : null;
+            if (name == "DungeonRunners.exe" && originalHash is not null && previous != originalHash)
+                throw new IOException("The executable changed during the update.");
+            entries.Add(new(name, previous is not null, previous, await Catalog.HashAsync(source, token)));
+        }
+        var saved = ReadInstalledManifest(root);
+        if (saved is null || !saved.AsSpan().SequenceEqual(signedManifest))
+        {
+            SafeFiles.WriteAtomic(SafeFiles.Under(stage, ManifestPath), signedManifest);
+            var previousHash = saved is null ? null : Catalog.Hash(saved);
+            entries.Add(new(ManifestPath, saved is not null, previousHash, Catalog.Hash(signedManifest)));
+        }
+        return entries.ToArray();
     }
 
     public static async Task StageAsync(ClientPackage package, string archive, string stage, CancellationToken token)

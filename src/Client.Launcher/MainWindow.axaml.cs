@@ -47,8 +47,6 @@ public partial class MainWindow : Window
     private readonly Func<bool> gameRunning;
     private readonly Action<string> openUrl;
     private readonly Func<string, bool, CancellationToken, Task>? addonAction;
-    private sealed record AddonRow(TextBlock State, Button Install, Button Uninstall, Grid Layout, StackPanel Actions);
-    private readonly Dictionary<string, AddonRow> addonRows = new();
     private byte[]? releaseBytes;
     private ClientManifest? release;
     private CancellationTokenSource? operation;
@@ -59,7 +57,7 @@ public partial class MainWindow : Window
     private Func<CancellationToken, Task>? conflictAction;
     private bool conflictClose;
     private bool rememberedFolder;
-    private int headerLayout = -1;
+    private (int Width, bool Display, bool Graphics)? lastLayout;
     private string Mode = "install";
     private sealed record MonitorChoice(string Id, string Label) { public override string ToString() => Label; }
     private string monitorSelection = "";
@@ -116,7 +114,10 @@ public partial class MainWindow : Window
         ArtworkHost.SizeChanged += (_, _) => ArtworkFrame.MaxHeight = Math.Max(244, ArtworkHost.Bounds.Width * 548 / 1024 + 4);
         ScalingChanged += (_, _) => { if (IsVisible) FitToScreen(); };
         ready = true;
-        timer.Tick += (_, _) => RefreshActions();
+        timer.Tick += async (_, _) =>
+        {
+            if (operation is null && conflict is null) await RefreshInstallationAsync();
+        };
         artworkTimer.Tick += async (_, _) =>
         {
             if (WindowState != WindowState.Minimized && !AddonsPanel.IsVisible)
@@ -135,7 +136,7 @@ public partial class MainWindow : Window
         Screens.Changed += MonitorsChanged;
         FitToScreen();
         timer.Start();
-        await AdvanceArtworkAsync();
+        await Task.WhenAll(AdvanceArtworkAsync(), RefreshInstallationAsync());
         if (closed) return;
         artworkTimer.Start();
         if (!preview) updateTimer.Start();
@@ -211,6 +212,7 @@ public partial class MainWindow : Window
         UpdateResponsiveLayout();
         if (!DisplayPanel.IsVisible) return;
         var monitors = GameMonitors();
+        monitorsAvailable = monitors.Count > 0;
         var choices = new List<MonitorChoice> { new("", "Use game settings") };
         choices.AddRange(monitors.Select(monitor => new MonitorChoice(monitor.Id, monitor.ToString())));
         var selected = choices.FirstOrDefault(choice => choice.Id == monitorSelection);
@@ -222,7 +224,7 @@ public partial class MainWindow : Window
         loadingMonitors = true;
         try { GameMonitor.ItemsSource = choices; GameMonitor.SelectedItem = selected ?? choices[0]; }
         finally { loadingMonitors = false; }
-        GameMonitor.IsEnabled = operation is null && monitors.Count > 0;
+        GameMonitor.IsEnabled = operation is null && monitorsAvailable;
         MonitorHint.Text = monitors.Count == 0 ? "Monitor selection needs X11/XWayland on Linux."
             : monitorSelection.Length == 0 ? "Uses the game's saved display settings."
             : selected?.Label.Contains("unavailable", StringComparison.Ordinal) == true ? "Saved monitor unavailable; using the primary monitor."
@@ -243,7 +245,7 @@ public partial class MainWindow : Window
 
     private void MonitorsChanged(object? sender, EventArgs e) => RefreshMonitors();
 
-    private void RefreshGraphics(bool force = false)
+    private void RefreshGraphics(bool force = false, bool? running = null)
     {
         if (!GraphicsPanel.IsVisible) return;
         var root = Folder.Text ?? "";
@@ -260,7 +262,7 @@ public partial class MainWindow : Window
         loadingGraphics = true;
         try { GraphicsMode.SelectedIndex = graphicsError is null ? graphicsMode switch { GraphicsBackendMode.Auto => 0, GraphicsBackendMode.Standard => 1, GraphicsBackendMode.DgVoodoo => 2, _ => -1 } : -1; }
         finally { loadingGraphics = false; }
-        GraphicsHint.Text = graphicsError ?? (gameRunning() ? "Close Dungeon Runners to change graphics."
+        GraphicsHint.Text = graphicsError ?? ((running ?? gameRunning()) ? "Close Dungeon Runners to change graphics."
             : graphicsMode == GraphicsBackendMode.Auto ? GraphicsBackend.Resolve(graphicsMode) == GraphicsBackendMode.DgVoodoo ? "Auto: dgVoodoo for Windows on ARM." : "Auto: Standard graphics."
             : graphicsMode == GraphicsBackendMode.DgVoodoo ? "Compatibility renderer. Addons and settings are kept."
             : "Standard graphics. Updates keep your choice.");
@@ -275,14 +277,9 @@ public partial class MainWindow : Window
         await RunAsync(async token =>
         {
             var root = SafeFiles.Root(Folder.Text ?? "");
-            var progress = new Progress<ProgressInfo>(p =>
-            {
-                Status.Text = p.Phase; Detail.Text = p.Detail;
-                Progress.IsIndeterminate = p.Total <= 0;
-                Progress.Value = p.Total > 0 ? p.Completed * 100.0 / p.Total : 0;
-            });
+            var progress = CreateProgress(ProgressDisplay.Bar);
             await Task.Run(() => new GraphicsBackend(EnsureClosed).SetAsync(root, choice.Mode, downloads, progress, token,
-                () => Dispatcher.UIThread.Invoke(() => { committing = true; Cancel.IsEnabled = false; })), token);
+                Commit), token);
             updateMessage = choice.Label + " selected";
             updateDetail = "Graphics choice, addons and settings are kept during updates.";
         });
@@ -295,8 +292,7 @@ public partial class MainWindow : Window
         var root = Folder.Text;
         try
         {
-            var bytes = await downloads.ReadManifestAsync(updateCheck.Token);
-            var manifest = Catalog.Verify(bytes, ReleaseKey.PublicKey);
+            var (bytes, manifest) = await downloads.VerifiedManifestAsync(ReleaseKey.PublicKey, updateCheck.Token);
             if (closed || operation is not null || conflict is not null || Folder.Text != root) return;
             releaseBytes = bytes; release = manifest;
             VersionLabel.Text = "Client 666 · Release " + manifest.Version;
@@ -310,7 +306,6 @@ public partial class MainWindow : Window
         {
             if (closed || operation is not null || conflict is not null || Folder.Text != root) return;
             addonCheckError = "Could not check updates. Select Update to retry.";
-            RefreshActions();
             ShowReady();
             if (release is null && Mode != "play" && !(rememberedFolder && InstallationPanel.IsVisible)) Status.Text = "Update check unavailable";
         }
@@ -349,8 +344,7 @@ public partial class MainWindow : Window
     {
         Status.Text = "Checking for updates";
         Detail.Text = "Connecting to the release service…";
-        var bytes = await downloads.ReadManifestAsync(token);
-        var manifest = Catalog.Verify(bytes, ReleaseKey.PublicKey);
+        var (bytes, manifest) = await downloads.VerifiedManifestAsync(ReleaseKey.PublicKey, token);
         releaseBytes = bytes;
         release = manifest;
         VersionLabel.Text = "Client 666 · Release " + release.Version;
@@ -390,87 +384,8 @@ public partial class MainWindow : Window
     private byte[]? LocalManifest()
     {
         if (string.IsNullOrWhiteSpace(Folder.Text)) return null;
-        var path = SafeFiles.Under(SafeFiles.Root(Folder.Text), ".dr-client/manifest.json");
-        if (!File.Exists(path)) return null;
-        if (new FileInfo(path).Length > 128 * 1024) throw new IOException("Saved manifest is too large.");
-        var bytes = File.ReadAllBytes(path);
-        Catalog.Verify(bytes, ReleaseKey.PublicKey);
-        return bytes;
-    }
-
-    private static void SetActionAvailability(Button button, bool available, bool busy)
-    {
-        button.Classes.Set("operation-locked", available && busy);
-        button.IsEnabled = available && !busy;
-    }
-
-    private void RefreshActions()
-    {
-        if (!ready) return;
-        var busy = operation is not null || conflict is not null;
-        var installed = false;
-        var gamePresent = false;
-        var running = false;
-        var addonsPresent = false;
-        var removalPending = false;
-        string? addonFolder = null;
-        OpenGameLog.IsVisible = false;
-        string? installedVersion = null;
-        try
-        {
-            var root = SafeFiles.Root(Folder.Text ?? "");
-            addonFolder = root;
-            gamePresent = File.Exists(SafeFiles.Under(root, "DungeonRunners.exe"));
-            OpenGameLog.IsVisible = GameSession.LatestLog(root) is not null;
-            addonsPresent = File.Exists(SafeFiles.Under(root, "Addons/Runtime/Addons.dll"));
-            removalPending = AddonRemoval.Pending(root);
-            installed = Catalog.Managed.Where(p => !Catalog.Seeds.Contains(p)).All(p =>
-            {
-                var file = new FileInfo(SafeFiles.Under(root, p));
-                return file.Exists && file.Length > 0;
-            });
-            running = gameRunning();
-            var installedManifest = installer.InstalledManifest(root);
-            installedVersion = installedManifest?.Version;
-            clientContentUpdate = installedManifest is not null && release is not null && !Installer.SameContent(installedManifest, release);
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException) { }
-        Mode = installed ? "play" : "install";
-        PaintUpdates(installedVersion);
-        Primary.Content = Mode == "play" ? "Play" : "Install game";
-        SetActionAvailability(Primary, Mode == "play" || !running && (releaseBytes is not null || preview), busy);
-        SetActionAvailability(Update, !running, busy);
-        SetActionAvailability(Repair, !running && gamePresent, busy);
-        SetActionAvailability(Addons, true, busy);
-        var selectedCount = 0;
-        foreach (var addon in AddonCatalog.All)
-        {
-            var present = false;
-            try { present = addonFolder is not null && AddonCatalog.Installed(addonFolder, addon); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
-            if (present) ++selectedCount;
-            var row = addonRows[addon.Id];
-            row.State.Text = present ? "Installed" : "Not installed";
-            row.Install.IsVisible = !present;
-            row.Uninstall.IsVisible = present;
-            var canChangeAddon = !running && installed && !removalPending;
-            SetActionAvailability(row.Install, canChangeAddon, busy);
-            SetActionAvailability(row.Uninstall, canChangeAddon, busy);
-        }
-        InstallAddons.IsVisible = selectedCount < AddonCatalog.All.Count && !removalPending;
-        SetActionAvailability(InstallAddons, !running && installed && !removalPending, busy);
-        UninstallAddons.IsVisible = addonsPresent || removalPending;
-        SetActionAvailability(UninstallAddons, !running && (addonsPresent || removalPending), busy);
-        AddonNotice.IsVisible = running;
-        DesktopShortcut.IsEnabled = !busy;
-        DesktopShortcut.IsVisible = Mode == "install";
-        InstallationPanel.IsVisible = !gamePresent;
-        Folder.IsEnabled = !busy;
-        SetActionAvailability(Browse, true, busy);
-        GameMonitor.IsEnabled = !busy && GameMonitors().Count > 0;
-        RefreshGraphics();
-        GraphicsMode.IsEnabled = GraphicsBackend.SupportsSelection && !busy && !running && graphicsError is null;
-        RefreshStatusVisibility();
+        installer.InstalledManifest(Folder.Text, out var signed);
+        return signed;
     }
 
     private void RefreshStatusVisibility()
@@ -499,14 +414,17 @@ public partial class MainWindow : Window
     {
         if (ContentGrid.Bounds.Width <= 0) return;
         var layout = ContentGrid.Bounds.Width < 360 ? 2 : ContentGrid.Bounds.Width < 560 ? 1 : 0;
+        var settings = (layout, DisplayPanel.IsVisible, GraphicsPanel.IsVisible);
+        if (lastLayout == settings) return;
+        var headerChanged = lastLayout?.Width != layout;
+        lastLayout = settings;
         var stackedGraphics = layout != 0 || !DisplayPanel.IsVisible || !GraphicsPanel.IsVisible;
         Grid.SetColumn(GraphicsPanel, stackedGraphics ? 0 : 1);
         Grid.SetRow(GraphicsPanel, GraphicsPanel.IsVisible && stackedGraphics && DisplayPanel.IsVisible ? 1 : 0);
         SettingsPanel.ColumnDefinitions = new ColumnDefinitions(GraphicsPanel.IsVisible && !stackedGraphics ? "*,220" : "*");
         SettingsPanel.RowDefinitions = new RowDefinitions(GraphicsPanel.IsVisible && DisplayPanel.IsVisible && stackedGraphics ? "Auto,Auto" : "Auto");
         GraphicsPanel.Margin = !DisplayPanel.IsVisible ? default : stackedGraphics ? new Thickness(0, 8, 0, 0) : new Thickness(12, 0, 0, 0);
-        if (headerLayout == layout) return;
-        headerLayout = layout;
+        if (!headerChanged) return;
         var compact = layout != 0;
         Header.ColumnDefinitions = new ColumnDefinitions(compact ? "*,*,*" : "150,*,150");
         Header.RowDefinitions = new RowDefinitions(layout == 2 ? "78,Auto,Auto" : compact ? "78,Auto" : "78");
@@ -517,26 +435,26 @@ public partial class MainWindow : Window
         SupportLinks.Margin = layout == 2 ? new Thickness(0, 6, 0, 0) : default;
     }
 
-    private void PaintUpdates(string? installedVersion)
-    {
-        var updates = new List<string>();
-        if (launcherUpdate is { Available: true }) updates.Add("Launcher " + launcherUpdate.Version);
-        if (installedVersion is not null && release is not null && (clientContentUpdate || Version.Parse(release.Version) > Version.Parse(installedVersion))) updates.Add("Client " + release.Version);
-        if (addonRoot == Folder.Text && addonUpdate is { Available: true }) updates.Add("Addons " + addonUpdate.Version);
-        Update.Background = (IBrush)Application.Current!.Resources[updates.Count > 0 ? "UpdateButton" : "RedButton"]!;
-        ToolTip.SetTip(Update, updates.Count > 0 ? "Available: " + string.Join(" + ", updates) : addonCheckError ?? launcherCheckError ?? "Check GitHub for launcher, game and addon updates");
-        Update.Content = updates.Count > 0 ? "Update ●" : "Update";
-    }
+    private void Commit() => Dispatcher.UIThread.Invoke(() => { committing = true; Cancel.IsEnabled = false; });
 
-    private void ShowReady()
+    private enum ProgressDisplay { Status, Bar, Transfer }
+
+    private IProgress<ProgressInfo> CreateProgress(ProgressDisplay display = ProgressDisplay.Status,
+        bool lockOnInstall = false, string? title = null)
     {
-        RefreshActions();
-        Status.Foreground = Brushes.White;
-        var missing = rememberedFolder && InstallationPanel.IsVisible;
-        var checkError = addonCheckError ?? launcherCheckError;
-        var showCheckError = checkError is not null && (updateMessage is null || operation is null && !operationFailed);
-        Status.Text = missing ? "Game folder not found" : showCheckError ? "Update check unavailable" : updateMessage ?? (Mode == "install" ? "Ready to install" : "");
-        Detail.Text = missing ? "Locate the folder containing DungeonRunners.exe, or choose a new installation folder." : showCheckError ? checkError : updateDetail ?? "";
+        var current = operation;
+        return new Progress<ProgressInfo>(p =>
+        {
+            if (closed || current != operation) return;
+            Status.Text = title ?? p.Phase;
+            Detail.Text = p.Detail;
+            if (lockOnInstall && p.Phase == "Installing") Commit();
+            if (display == ProgressDisplay.Status) return;
+            Progress.IsIndeterminate = p.Total <= 0;
+            Progress.Value = p.Total > 0 ? p.Completed * 100.0 / p.Total : 0;
+            if (display == ProgressDisplay.Transfer)
+                Transfer.Text = p.Total > 0 ? $"{p.Completed / 1048576.0:F1} / {p.Total / 1048576.0:F1} MiB" : "";
+        });
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> action, bool closeOnSuccess = false, bool allowPreview = false)
@@ -557,7 +475,7 @@ public partial class MainWindow : Window
         Transfer.Text = "";
         Status.Foreground = Brushes.White;
         RefreshActions();
-        try { await action(operation.Token); succeeded = true; ShowReady(); }
+        try { await action(operation.Token); succeeded = true; }
         catch (ClientConflictException e) { ShowConflict(e, action, closeOnSuccess); }
         catch (OperationCanceledException)
         {
@@ -576,6 +494,8 @@ public partial class MainWindow : Window
         }
         finally
         {
+            await RefreshInstallationAsync(invalidate: true);
+            if (succeeded) ShowReady();
             operation.Dispose();
             operation = null;
             committing = false;
@@ -583,7 +503,7 @@ public partial class MainWindow : Window
             Progress.IsVisible = false;
             TransferRow.IsVisible = false;
             Transfer.Text = "";
-            RefreshGraphics(force: true);
+            graphicsRoot = null;
             RefreshActions();
         }
         if (quitRequested || succeeded && (closeOnSuccess || restartPending)) Close();
@@ -618,7 +538,7 @@ public partial class MainWindow : Window
         {
             if (SafeFiles.Root(Folder.Text ?? "") != selected.Root) throw new IOException("The installation folder changed. Select Update again.");
             if (releaseBytes is null) await FetchAsync(token);
-            var progress = new Progress<ProgressInfo>(p => { Status.Text = p.Phase; Detail.Text = p.Detail; if (p.Phase == "Installing") { committing = true; Cancel.IsEnabled = false; } });
+            var progress = CreateProgress(lockOnInstall: true);
             await Task.Run(() => installer.ApplyAsync(selected.Root, releaseBytes!, downloads.PackageAsync, progress, token, selected), token);
             await retry(token);
         }, closeAfter);
@@ -630,19 +550,7 @@ public partial class MainWindow : Window
         var root = SafeFiles.Root(Folder.Text ?? "");
         var initializeArmCompatibility = !File.Exists(SafeFiles.Under(root, "DungeonRunners.exe")) && installer.InstalledManifest(root) is null;
         var createShortcut = Mode == "install" && DesktopShortcut.IsChecked == true;
-        var progress = new Progress<ProgressInfo>(p =>
-        {
-            Status.Text = p.Phase;
-            Detail.Text = p.Detail;
-            if (p.Phase == "Installing")
-            {
-                committing = true;
-                Cancel.IsEnabled = false;
-            }
-            Progress.IsIndeterminate = p.Total <= 0;
-            Progress.Value = p.Total > 0 ? p.Completed * 100.0 / p.Total : 0;
-            Transfer.Text = p.Total > 0 ? $"{p.Completed / 1048576.0:F1} / {p.Total / 1048576.0:F1} MiB" : "";
-        });
+        var progress = CreateProgress(ProgressDisplay.Transfer, lockOnInstall: true);
         var result = await Task.Run(() => installer.ApplyAsync(root, releaseBytes!, downloads.PackageAsync, progress, token), token);
         InstallationLocation.Save(root); rememberedFolder = true;
         await InstallEntryPointsAsync(root, createShortcut, installer.InstalledManifest(root)?.Schema == 2);
@@ -655,15 +563,7 @@ public partial class MainWindow : Window
         committing = false;
         Cancel.IsEnabled = true;
         Transfer.Text = "";
-        var progress = new Progress<ProgressInfo>(p =>
-        {
-            Status.Text = p.Phase;
-            Detail.Text = p.Detail;
-            Progress.IsIndeterminate = p.Total <= 0;
-            if (p.Total > 0) Progress.Value = p.Completed * 100.0 / p.Total;
-            Transfer.Text = p.Total > 0 ? $"{p.Completed / 1048576.0:F1} / {p.Total / 1048576.0:F1} MiB" : "";
-        });
-        void Commit() => Dispatcher.UIThread.Invoke(() => { committing = true; Cancel.IsEnabled = false; });
+        var progress = CreateProgress(ProgressDisplay.Transfer);
         return await Task.Run(async () =>
         {
             var requirements = await Dependencies.EnsureAsync(root, downloads, progress, Commit, token, initializeArmCompatibility: initializeArmCompatibility);
@@ -699,28 +599,26 @@ public partial class MainWindow : Window
             var root = SafeFiles.Root(Folder.Text ?? "");
             ClientCompatibility.Require(root, ClientCompatibility.Read(SafeFiles.Under(root, "DungeonRunners.exe")), ClientCompatibility.Installed);
             var requirements = await EnsureRequirementsAsync(root, token, prepareMedia: true);
-            var cachedRelease = releaseBytes;
-            Task<byte[]> AcquireManifest(CancellationToken ct) => cachedRelease is not null
-                ? Task.FromResult(cachedRelease) : downloads.ReadManifestAsync(ct);
+            var acquireManifest = downloads.ManifestSource(releaseBytes);
             Status.Text = "Starting game";
             Detail.Text = "Checking the client and connection settings…";
-            if (!IsRunning(root)) await InstallEntryPointsAsync(root, false);
+            if (!GameLaunch.IsRunning()) await InstallEntryPointsAsync(root, false);
             InstallationLocation.Save(root); rememberedFolder = true;
             var monitor = GameDisplay.Resolve(monitorSelection, GameMonitors());
             if (monitorSelection.Length > 0 && monitor is null) throw new IOException("The selected game monitor is unavailable. Choose Use game settings or reconnect the monitor.");
             if (requirements.Wine is not null)
             {
-                await Task.Run(() => installer.PreparePlayAsync(root, AcquireManifest, token), token);
+                await Task.Run(() => installer.PreparePlayAsync(root, acquireManifest, token), token);
                 LinuxGameDisplay.Snapshot? before = null;
                 if (OperatingSystem.IsLinux() && monitor is not null)
                 {
-                    var progress = new Progress<ProgressInfo>(value => { Status.Text = value.Phase; Detail.Text = value.Detail; });
-                    await Dependencies.EnsureMonitorToolAsync(progress, () => Dispatcher.UIThread.Invoke(() => { committing = true; Cancel.IsEnabled = false; }), token);
+                    var progress = CreateProgress();
+                    await Dependencies.EnsureMonitorToolAsync(progress, Commit, token);
                     before = await LinuxGameDisplay.CaptureAsync(token);
                 }
                 await Task.Run(() => GameDisplay.Prepare(root, monitor, token), token);
                 token.ThrowIfCancellationRequested();
-                committing = true; Cancel.IsEnabled = false;
+                Commit();
                 try
                 {
                     var session = await GameSession.StartAsync(root, requirements.Wine, x11Monitor: OperatingSystem.IsLinux() && monitor is not null);
@@ -733,7 +631,7 @@ public partial class MainWindow : Window
             try
             {
                 await Task.Run(() => GameDisplay.Prepare(root, monitor, token), token);
-                await Task.Run(() => installer.PreparePlayAsync(root, AcquireManifest, token, game =>
+                await Task.Run(() => installer.PreparePlayAsync(root, acquireManifest, token, game =>
                 {
                     process = Process.Start(GameLaunch.Command(game, requirements.Wine)) ?? throw new IOException("The game could not be started.");
                 }), token);
@@ -771,11 +669,11 @@ public partial class MainWindow : Window
         {
             committing = false; Cancel.IsEnabled = true;
             var root = SafeFiles.Root(Folder.Text!);
-            var progress = new Progress<ProgressInfo>(p => { Status.Text = "Updating launcher"; Detail.Text = p.Detail; Progress.IsIndeterminate = p.Total <= 0; Progress.Value = p.Total > 0 ? p.Completed * 100.0 / p.Total : 0; });
+            var progress = CreateProgress(ProgressDisplay.Bar, title: "Updating launcher");
             var file = await downloads.VerifiedFileAsync(update.Asset, SafeFiles.Under(root, ".dr-client/cache"), progress, token, LauncherUpdates.ValidateUrl);
             var plan = await LauncherReplacement.PrepareAsync(root, file, update.Asset.Sha256, token);
             token.ThrowIfCancellationRequested();
-            committing = true; Cancel.IsEnabled = false;
+            Commit();
             await LauncherReplacement.StartAsync(plan, CancellationToken.None);
             restartPending = true;
             updateMessage = "Restarting launcher";
@@ -823,121 +721,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FolderChanged(object? sender, TextChangedEventArgs e)
-    {
-        updateCheck?.Cancel();
-        addonUpdate = null; addonRoot = null; addonCheckError = null;
-        updateMessage = null; updateDetail = null;
-        RefreshActions();
-        if (ready && operation is null) ShowReady();
-    }
-    private void AddonsClick(object sender, RoutedEventArgs e)
-    {
-        AddonsPanel.IsVisible = !AddonsPanel.IsVisible;
-        if (AddonsPanel.IsVisible) AddonScroll.Offset = default;
-    }
-    private void CloseAddonsClick(object sender, RoutedEventArgs e) => AddonsPanel.IsVisible = false;
-    private void BuildAddonList()
-    {
-        foreach (var addon in AddonCatalog.All)
-        {
-            var state = new TextBlock { FontSize = 11, Foreground = Brushes.Tan, TextWrapping = TextWrapping.Wrap };
-            var install = new Button { Content = "Install", Tag = addon.Id, FontSize = 12, Width = 90, MinHeight = 30, Padding = new Thickness(8, 2) };
-            var uninstall = new Button { Content = "Uninstall", Tag = addon.Id, FontSize = 12, Width = 90, MinHeight = 30, Padding = new Thickness(8, 2) };
-            install.Click += async (_, _) => await ChangeAddonAsync(addon.Id, true);
-            uninstall.Click += async (_, _) => await ChangeAddonAsync(addon.Id, false);
-            var buttons = new StackPanel { VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Spacing = 4 }; buttons.Children.Add(install); buttons.Children.Add(uninstall);
-            var text = new StackPanel { Spacing = 4 };
-            text.Children.Add(new TextBlock { Text = addon.Name, FontSize = 14, Foreground = Brushes.Tan, TextWrapping = TextWrapping.Wrap });
-            text.Children.Add(new TextBlock { Text = addon.Description, FontSize = 12, TextWrapping = TextWrapping.Wrap });
-            text.Children.Add(state);
-            var content = new Grid(); content.Children.Add(text); content.Children.Add(buttons);
-            AddonList.Children.Add(new Border { Tag = addon.Id, BorderBrush = new SolidColorBrush(Color.Parse("#57422D")), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 10), Child = content });
-            addonRows.Add(addon.Id, new(state, install, uninstall, content, buttons));
-        }
-        UpdateAddonLayout();
-    }
-
-    private void UpdateAddonLayout()
-    {
-        var compact = AddonsPanel.Bounds.Width < 380;
-        AddonHeader.RowDefinitions = new RowDefinitions(compact ? "Auto,Auto" : "Auto");
-        Grid.SetColumnSpan(AddonTitle, compact ? 2 : 1);
-        Grid.SetRow(CloseAddons, compact ? 1 : 0);
-        AddonTitle.Margin = compact ? new Thickness(0, 0, 0, 6) : new Thickness(0, 0, 12, 0);
-        foreach (var row in addonRows.Values)
-        {
-            row.Layout.ColumnDefinitions = new ColumnDefinitions(compact ? "*" : "*,Auto");
-            row.Layout.RowDefinitions = new RowDefinitions(compact ? "Auto,Auto" : "Auto");
-            Grid.SetColumn(row.Actions, compact ? 0 : 1);
-            Grid.SetRow(row.Actions, compact ? 1 : 0);
-            row.Actions.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(14, 0, 0, 0);
-        }
-    }
-
-    private Task ChangeAddonAsync(string id, bool install) => RunAsync(async token =>
-    {
-        var addon = AddonCatalog.Find(id);
-        var root = SafeFiles.Root(Folder.Text ?? "");
-        if (gameRunning()) throw new IOException("Close Dungeon Runners before changing addons.");
-        if (addonAction is not null) await addonAction(id, install, token);
-        else
-        {
-            var progress = new Progress<ProgressInfo>(p => { Status.Text = p.Phase; Detail.Text = p.Detail; });
-            Action committing = () => Dispatcher.UIThread.Invoke(() => { this.committing = true; Cancel.IsEnabled = false; });
-            var manager = new AndroidAddons(EnsureClosed);
-            if (install)
-            {
-                var selected = AddonCatalog.ActiveIds(root).Append(id).Distinct(StringComparer.Ordinal).ToArray();
-                await Task.Run(() => manager.InstallAsync(root, downloads, progress, token, selected, committing), token);
-            }
-            else await Task.Run(() => manager.RemoveAsync(root, id, token, progress, committing), token);
-        }
-        addonUpdate = null; addonCheckError = null; addonRoot = null;
-        updateMessage = addon.Name + (install ? " installed" : " uninstalled");
-        updateDetail = "Settings and history were kept.";
-    }, allowPreview: addonAction is not null);
-
-    private async void InstallAddonsClick(object sender, RoutedEventArgs e) => await RunAsync(async token =>
-    {
-        var root = SafeFiles.Root(Folder.Text ?? "");
-        var progress = new Progress<ProgressInfo>(p => { Status.Text = p.Phase; Detail.Text = p.Detail; });
-        await Task.Run(() => new AndroidAddons(EnsureClosed).InstallAsync(root, downloads, progress, token, AddonCatalog.All.Select(a => a.Id).ToArray(),
-            () => Dispatcher.UIThread.Invoke(() => { committing = true; Cancel.IsEnabled = false; })), token);
-        await CheckAddonsAsync(token);
-        if (addonCheckError is not null || addonUpdate is not { Available: false }) throw new IOException(addonCheckError ?? "Addon verification did not finish. Select Addons to retry.");
-        SetAddonResult(addonUpdate.Version);
-    });
-
-    private void SetAddonResult(string version)
-    {
-        updateMessage = "Addons installed";
-        updateDetail = "Latest GitHub release: " + version;
-    }
-
-    private async void UninstallAddonsClick(object sender, RoutedEventArgs e) => await RunAsync(async token =>
-    {
-        var root = SafeFiles.Root(Folder.Text ?? "");
-        var progress = new Progress<ProgressInfo>(p => { Status.Text = p.Phase; Detail.Text = p.Detail; });
-        await Task.Run(() => new AddonRemoval(EnsureClosed).RunAsync(root, downloads,
-            () => Dispatcher.UIThread.Invoke(() => { committing = true; Cancel.IsEnabled = false; }), progress, token), token);
-        addonRoot = Folder.Text; addonUpdate = null; addonCheckError = null;
-        updateMessage = "Addons uninstalled";
-        updateDetail = "Game files, settings and history were kept. Select Install addons to use them again.";
-    });
-
-    private async Task UpdateAddonsAsync(CancellationToken token)
-    {
-        var root = SafeFiles.Root(Folder.Text ?? "");
-        var progress = new Progress<ProgressInfo>(p => { Status.Text = p.Phase; Detail.Text = p.Detail; });
-        if (!AddonCatalog.HasSelection(root)) await Task.Run(() => Dependencies.EnsureAddonToolsAsync(progress, () => Dispatcher.UIThread.Invoke(() => { committing = true; Cancel.IsEnabled = false; }), token), token);
-        var message = await Task.Run(() => AddonBridge.RunAsync(root, downloads, EnsureClosed, () => Dispatcher.UIThread.Invoke(() => { committing = true; Cancel.IsEnabled = false; }), progress, token), token);
-        InstallationLocation.Save(root); rememberedFolder = true;
-        Status.Text = "Addons ready";
-        Detail.Text = message;
-        ToolTip.SetTip(Detail, message);
-        await CheckAddonsAsync(token);
-    }
     private void CancelClick(object sender, RoutedEventArgs e) { if (!committing) operation?.Cancel(); }
     private void WebsiteClick(object sender, RoutedEventArgs e) => OpenWebsite("https://www.dungeonrunnersreborn.com/");
     private void ArmoryClick(object sender, RoutedEventArgs e) => OpenWebsite("https://dr-armory.com/");
@@ -956,11 +739,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private static bool IsRunning(string root) => GameLaunch.IsRunning();
-
     private static void EnsureClosed(string root)
     {
-        if (IsRunning(root)) throw new IOException("Close Dungeon Runners before changing this installation.");
+        if (GameLaunch.IsRunning()) throw new IOException("Close Dungeon Runners before changing this installation.");
     }
 
     private void QuitClick(object sender, RoutedEventArgs e)

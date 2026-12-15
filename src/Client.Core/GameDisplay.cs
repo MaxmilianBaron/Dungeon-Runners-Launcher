@@ -131,23 +131,7 @@ public static class GameDisplay
     {
         if (monitor is null || (running ?? GameLaunch.IsRunning)()) return false;
         using var installLock = Installer.Lock(root);
-        var path = SafeFiles.Under(root, "config/User.cfg");
-        if (File.Exists(path) && new FileInfo(path).Length > 1024 * 1024) throw new IOException("Game display settings are too large.");
-        var previous = File.Exists(path) ? File.ReadAllBytes(path) : null;
-        var applied = Profile(previous, monitor);
-        if (previous is not null && previous.SequenceEqual(applied)) return false;
-        token.ThrowIfCancellationRequested();
-        if ((running ?? GameLaunch.IsRunning)()) return false;
-        if (previous is not null)
-        {
-            var backup = SafeFiles.Under(root, ".dr-client/backups/game-display-" + Guid.NewGuid().ToString("N") + ".cfg");
-            SafeFiles.WriteAtomic(backup, previous);
-            if (!File.ReadAllBytes(backup).SequenceEqual(previous)) throw new IOException("The game display settings could not be backed up.");
-        }
-        var current = File.Exists(path) ? File.ReadAllBytes(path) : null;
-        if (previous is null ? current is not null : current is null || !previous.SequenceEqual(current)) throw new IOException("Game display settings changed. Select Play to retry.");
-        token.ThrowIfCancellationRequested();
-        SafeFiles.WriteAtomic(path, applied);
-        return true;
+        return DisplaySettings.Apply(root, previous => Profile(previous, monitor), "game-display",
+            () => !(running ?? GameLaunch.IsRunning)(), token);
     }
 }

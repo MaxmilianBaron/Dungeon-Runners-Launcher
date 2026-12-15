@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Text;
 
 namespace DungeonRunners.Client;
 
@@ -46,12 +45,12 @@ public static class WindowsGameDisplay
             token.ThrowIfCancellationRequested();
             process.Refresh();
             if (process.HasExited) throw new IOException($"The game closed before its monitor could be selected (exit 0x{process.ExitCode:X8}).");
-            var window = FindWindow(process.Id);
+            var window = WindowsGameProcess.FindWindow(process.Id, visibleOnly: true);
             if (window != IntPtr.Zero)
             {
                 using var coordinates = new Coordinates();
                 var monitor = GameDisplay.Resolve(selected.Id, Monitors()) ?? throw new IOException("No game monitor is available.");
-                if (GetWindowThreadProcessId(window, out var owner) == 0 || owner != process.Id) throw new IOException("The game window is no longer available.");
+                if (!WindowsGameProcess.OwnsWindow(window, process.Id)) throw new IOException("The game window is no longer available.");
                 if (GetWindowRect(window, out var rect) && rect.Right - rect.Left >= 100 && rect.Bottom - rect.Top >= 100)
                 {
                     var bounds = GameDisplay.Fit(monitor.WorkArea, rect.Right - rect.Left, rect.Bottom - rect.Top, 0, 0);
@@ -74,21 +73,6 @@ public static class WindowsGameDisplay
         throw new IOException("The game is open, but its window could not be placed on the selected monitor. Select the monitor again and retry Play.");
     }
 
-    private static IntPtr FindWindow(int processId)
-    {
-        var result = IntPtr.Zero;
-        var name = new StringBuilder(128);
-        EnumWindows((window, _) =>
-        {
-            if (!IsWindowVisible(window) || GetWindowThreadProcessId(window, out var owner) == 0 || owner != processId) return true;
-            name.Clear();
-            if (GetClassNameW(window, name, name.Capacity) == 0 || name.ToString() != "DRMainWindow") return true;
-            result = window;
-            return false;
-        }, IntPtr.Zero);
-        return result;
-    }
-
     [StructLayout(LayoutKind.Sequential)]
     private struct Rectangle { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -100,14 +84,9 @@ public static class WindowsGameDisplay
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
     }
     private delegate bool MonitorCallback(IntPtr monitor, IntPtr context, IntPtr rectangle, IntPtr parameter);
-    private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr context, IntPtr clip, MonitorCallback callback, IntPtr parameter);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
-    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback, IntPtr parameter);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int owner);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr window, StringBuilder name, int capacity);
-    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rectangle rectangle);
