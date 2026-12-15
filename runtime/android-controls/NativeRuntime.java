@@ -320,18 +320,7 @@ final class NativeRuntime {
             File pending = new File(folder, name + ".pending");
             java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
             try {
-                long copied = 0;
-                try (InputStream input = new FileInputStream(source); FileOutputStream output = new FileOutputStream(pending)) {
-                    byte[] block = new byte[131072];
-                    int count;
-                    while ((count = input.read(block)) != -1) {
-                        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
-                        output.write(block, 0, count);
-                        digest.update(block, 0, count);
-                        copied += count;
-                    }
-                    output.getFD().sync();
-                }
+            long copied = RuntimeFiles.copyPending(source, pending, digest);
                 if (copied != length || source.length() != length || source.lastModified() != modified) throw new IOException("Game data changed while preparing it. Please retry.");
                 Files.move(pending.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 Os.chmod(target.getPath(), 0600);

@@ -18,7 +18,7 @@ public sealed partial class MainActivity
     private TextView detail = null!;
     private TextView path = null!;
     private ProgressBar progress = null!;
-    private ImageView artwork = null!;
+    private View artwork = null!;
     private ImageView logo = null!;
     private LinearLayout links = null!;
     private Button primary = null!;
@@ -26,7 +26,6 @@ public sealed partial class MainActivity
     private Button cancel = null!;
     private Button diagnostics = null!;
     private Typeface? font;
-    private Bitmap? artBitmap;
     private readonly Color gold = Color.Rgb(235, 195, 108);
 
     private int Dp(float value) => (int)(value * Resources!.DisplayMetrics!.Density + .5f);
@@ -84,10 +83,10 @@ public sealed partial class MainActivity
         using (var stream = Assets.Open("Art/AdFrame_DRLogo.png")) logo.SetImageDrawable(Drawable.CreateFromStream(stream, null));
         logo.SetScaleType(ImageView.ScaleType.FitCenter);
         banner.AddView(logo);
-        artwork = new ImageView(this) { Background = Frame() };
-        artwork.SetAdjustViewBounds(true);
+        artwork = LayoutInflater!.Inflate(Resource.Layout.launcher_artwork, banner, false)!;
+        artwork.Enabled = false;
+        artwork.Background = Frame();
         artwork.SetPadding(Dp(1), Dp(1), Dp(1), Dp(1));
-        artwork.SetScaleType(ImageView.ScaleType.FitCenter);
         banner.AddView(artwork);
         banner.AddView(links, new LinearLayout.LayoutParams(-1, -2) { TopMargin = Dp(10) });
         path = Text("Download / Dungeon Runners", 13);
@@ -161,33 +160,5 @@ public sealed partial class MainActivity
         panel.LayoutParameters = new LinearLayout.LayoutParams(column, -2) { MarginStart = wide ? gap : 0, TopMargin = wide ? 0 : gap };
         logo.LayoutParameters = new LinearLayout.LayoutParams(-1, logoHeight) { BottomMargin = Dp(10) };
         artwork.LayoutParameters = new LinearLayout.LayoutParams(imageWidth, imageHeight) { Gravity = GravityFlags.CenterHorizontal };
-    }
-
-    private Bitmap ReadArt(int number)
-    {
-        using var stream = ApplicationContext!.Assets!.Open($"Art/Load_{number:00}.png");
-        using var source = BitmapFactory.DecodeStream(stream) ?? throw new IOException("Artwork could not be loaded.");
-        return Bitmap.CreateBitmap(source, 0, source.Height * 224 / 1024, source.Width, source.Height * 548 / 1024);
-    }
-
-    private async Task RotateArt(CancellationToken token)
-    {
-        try
-        {
-            while (!token.IsCancellationRequested)
-            {
-                if (artBitmap is not null || busy) await Task.Delay(5000, token);
-                if (busy) continue;
-                var number = artIndex % 24 + 1;
-                var next = await Task.Run(() => ReadArt(number), token);
-                if (token.IsCancellationRequested) { next.Dispose(); return; }
-                artwork.SetImageBitmap(next);
-                artBitmap?.Dispose();
-                artBitmap = next;
-                artIndex = number;
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { global::Android.Util.Log.Warn("DungeonRunners", error.Message); }
     }
 }

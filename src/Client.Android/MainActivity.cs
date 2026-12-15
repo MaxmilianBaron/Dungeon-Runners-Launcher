@@ -26,8 +26,7 @@ public sealed partial class MainActivity : Activity
     private CancellationTokenSource? operation;
     private AlertDialog? cancelDialog;
     private Installer installer = null!;
-    private CancellationTokenSource? slides;
-    private int artIndex;
+    private bool inForeground;
     private bool busy;
     private bool checking;
     private bool firstResume = true;
@@ -72,13 +71,13 @@ public sealed partial class MainActivity : Activity
             connection = new ConnectionListener(() => RunOnUiThread(RefreshHint));
             connectivity.RegisterDefaultNetworkCallback(connection);
         }
-        slides = new CancellationTokenSource();
-        _ = RotateArt(slides.Token);
+        inForeground = true;
+        artwork.Enabled = !busy;
         if (busy || checking) return;
         try
         {
             await CheckInstallation();
-            if (destroyed || IsFinishing || slides is null) return;
+            if (destroyed || IsFinishing || !inForeground) return;
             if (firstResume)
             {
                 firstResume = false;
@@ -106,19 +105,9 @@ public sealed partial class MainActivity : Activity
             connectivity!.UnregisterNetworkCallback(connection);
             connection = null;
         }
-        slides?.Cancel();
-        slides?.Dispose();
-        slides = null;
+        inForeground = false;
+        if (artwork is not null) artwork.Enabled = false;
         base.OnPause();
-    }
-
-    protected override void OnStop()
-    {
-        base.OnStop();
-        if (artBitmap is null) return;
-        artwork.SetImageBitmap(null);
-        artBitmap.Dispose();
-        artBitmap = null;
     }
 
     protected override void OnDestroy()
@@ -126,7 +115,6 @@ public sealed partial class MainActivity : Activity
         destroyed = true;
         cancelDialog?.Dismiss();
         operation?.Cancel();
-        artBitmap?.Dispose();
         base.OnDestroy();
     }
 
@@ -184,6 +172,7 @@ public sealed partial class MainActivity : Activity
 
     private void RefreshButtons()
     {
+        artwork.Enabled = inForeground && !busy;
         primary.Text = checking && firstResume ? "Checking…" : installed ? "Play" : "Install";
         primary.Enabled = !busy && !checking;
         update.Enabled = primary.Enabled;
@@ -204,7 +193,7 @@ public sealed partial class MainActivity : Activity
 
     private void RefreshHint()
     {
-        if (!readyHint || !installed || busy || destroyed || slides is null) return;
+        if (!readyHint || !installed || busy || destroyed || !inForeground) return;
         var offline = Offline;
         status.Text = offline ? "Offline" : "Dungeon Runners";
         detail.Text = offline ? "Connect to the internet to sign in or update." : "Ready to play.";

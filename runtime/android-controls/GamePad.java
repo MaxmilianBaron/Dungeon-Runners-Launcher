@@ -4,6 +4,9 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -11,22 +14,31 @@ final class GamePad extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final GameMovement movement;
     private final boolean camera;
+    private final Path symbol;
+    private Shader knob;
     private int pointer = -1;
-    private float x, y;
+    private int dx, dy;
 
     GamePad(Context context, boolean turns, GameMovement.Sink sink) {
         super(context);
         camera = turns;
+        symbol = TouchStyle.symbol(camera ? "Camera" : "Move");
         movement = new GameMovement(sink);
         setContentDescription(turns ? "Camera turn and zoom" : "Movement pad");
         setFocusable(false);
-        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        release();
+        if (w > 0) knob = new RadialGradient(0, -.05f*w, .15f*w, 0xff956b3c, 0xff3d2714, Shader.TileMode.CLAMP);
     }
 
     void release() {
         if (pointer == -1) return;
         pointer = -1;
-        x = y = 0;
+        dx = dy = 0;
         movement.releaseAll();
         invalidate();
     }
@@ -44,12 +56,17 @@ final class GamePad extends View {
         int index = event.findPointerIndex(pointer);
         if (index < 0) { release(); return true; }
         float radius = Math.max(1, getWidth() * .38f);
-        x = (event.getX(index) - getWidth() / 2f) / radius;
-        y = (event.getY(index) - getHeight() / 2f) / radius;
+        float x = (event.getX(index) - getWidth() / 2f) / radius;
+        float y = (event.getY(index) - getHeight() / 2f) / radius;
         float length = (float) Math.sqrt(x*x + y*y);
         if (length > 1) { x /= length; y /= length; }
         movement.update(x, y);
-        invalidate();
+        int nextX = Math.round(x*getWidth()*.24f), nextY = Math.round(y*getHeight()*.24f);
+        if (dx != nextX || dy != nextY || action == MotionEvent.ACTION_DOWN) {
+            dx = nextX;
+            dy = nextY;
+            postInvalidateOnAnimation();
+        }
         return true;
     }
 
@@ -76,15 +93,23 @@ final class GamePad extends View {
             }
             c.restore();
         }
+        paint.setColor(0xff503821);
+        c.drawCircle(mid, mid, mid*.52f, paint);
+        c.save();
+        c.translate(mid+dx, mid+dy);
         paint.setStyle(Paint.Style.FILL);
-        if (pointer == -1) {
-            paint.setTextSize(mid * .192f);
-            paint.setFakeBoldText(true);
-            c.drawText(camera ? "Camera" : "Move", mid, mid - (paint.ascent() + paint.descent()) / 2, paint);
-            paint.setFakeBoldText(false);
-        } else {
-            paint.setColor(0xffdba854);
-            c.drawCircle(mid + x * mid * .53f, mid + y * mid * .53f, mid * .28f, paint);
-        }
+        paint.setColor(0xffffffff);
+        paint.setShader(knob);
+        c.drawCircle(0, 0, mid*.46f, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(pointer == -1 ? 0xffbc904d : TouchStyle.CREAM);
+        c.drawCircle(0, 0, mid*.46f, paint);
+        c.scale(mid/42, mid/42);
+        c.translate(-12,-12);
+        paint.setColor(TouchStyle.CREAM);
+        paint.setStrokeWidth(1.7f);
+        c.drawPath(symbol, paint);
+        c.restore();
     }
 }

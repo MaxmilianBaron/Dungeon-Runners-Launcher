@@ -278,6 +278,26 @@ public final class AndroidLoadingCheck {
         } finally { process.destroyForcibly(); }
     }
 
+    private static void checkPendingCopy(Path root) throws Exception {
+        byte[] bytes = new byte[262147];
+        new Random(7).nextBytes(bytes);
+        Path source = Files.write(root.resolve("source.bin"), bytes);
+        Path pending = root.resolve("copy.pending");
+        var digest = java.security.MessageDigest.getInstance("SHA-256");
+        long length = RuntimeFiles.copyPending(source.toFile(), pending.toFile(), digest);
+        require(length == bytes.length && Files.mismatch(source, pending) == -1, "multi-block copy");
+        require(Arrays.equals(digest.digest(), digest.digest(bytes)), "copy checksum");
+        try {
+            Thread.currentThread().interrupt();
+            RuntimeFiles.copyPending(source.toFile(), pending.toFile(), null);
+            throw new AssertionError("interrupted copy continued");
+        } catch (InterruptedIOException expected) {
+            require(Thread.currentThread().isInterrupted(), "lost interrupt");
+        } finally { Thread.interrupted(); }
+        require(RuntimeFiles.copyPending(source.toFile(), pending.toFile(), null) == bytes.length
+            && Files.mismatch(source, pending) == -1, "retry without checksum");
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length > 0) {
             var commands = new BufferedReader(new InputStreamReader(System.in));
@@ -295,6 +315,7 @@ public final class AndroidLoadingCheck {
         }
         Path root = Files.createTempDirectory("loading-check-");
         try {
+            checkPendingCopy(root);
             checkProgress(root);
             checkTransitions(root);
             checkUncertainHistory(root);

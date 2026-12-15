@@ -251,15 +251,7 @@ public final class GameRuntimeService extends Service {
             if (closing) return;
             if (checks != null) checks.invalidate();
             String message = error.getMessage() == null ? "Game runtime could not start." : error.getMessage();
-            String platform = "Android API " + android.os.Build.VERSION.SDK_INT + " / " + android.os.Build.MODEL
-                + "\nABI: " + String.join(", ", android.os.Build.SUPPORTED_ABIS)
-                + "\nProfile: " + (runtime == null ? "unavailable" : runtime.profile.id);
-            if (runtime != null) platform += "\nRenderer: " + runtime.renderer();
-            try {
-                android.content.pm.PackageInfo app = getPackageManager().getPackageInfo(getPackageName(), 0);
-                platform += "\nLauncher: " + app.versionName + " (" + app.getLongVersionCode() + ")"
-                    + "\nPage size: " + android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE);
-            } catch (Exception ignored) { }
+            String platform = platformInfo() + launcherInfo();
             if (startup != null) {
                 platform += "\nStartup: " + startup.description(android.os.SystemClock.elapsedRealtime());
                 if (runtime != null && runtimeStatus != null)
@@ -547,13 +539,26 @@ public final class GameRuntimeService extends Service {
             + "\nClient SHA256: " + runtime.clientHash;
     }
 
+    private String platformInfo() {
+        String device = "Android API " + android.os.Build.VERSION.SDK_INT + " / " + android.os.Build.MODEL
+            + "\nABI: " + String.join(", ", android.os.Build.SUPPORTED_ABIS);
+        return device + "\nProfile: " + (runtime == null ? "unavailable" : runtime.profile.id + "\nRenderer: " + runtime.renderer());
+    }
+
+    private String launcherInfo() {
+        try {
+            android.content.pm.PackageInfo app = getPackageManager().getPackageInfo(getPackageName(), 0);
+            long version = android.os.Build.VERSION.SDK_INT >= 28 ? app.getLongVersionCode() : app.versionCode;
+            return "\nLauncher: " + app.versionName + " (" + version + ")"
+                + "\nPage size: " + android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE);
+        } catch (Exception ignored) { return ""; }
+    }
+
     private void publishStatus() {
         if (runtimeStatus == null || runtime == null) return;
         if (failureReport != null) { runtimeStatus.save(failureReport); return; }
         if (startup != null) runtimeStatus.readWaits(new File(runtime.base, "scripts/AardvarkWaits.log"));
-        String platform = "Android API " + android.os.Build.VERSION.SDK_INT + " / " + android.os.Build.MODEL
-            + "\nABI: " + String.join(", ", android.os.Build.SUPPORTED_ABIS)
-            + "\nProfile: " + runtime.profile.id + "\nRenderer: " + runtime.renderer()
+        String platform = platformInfo()
             + "\nGraphics setting: " + graphicsSetting
             + "\nTexture profile: " + runtime.textureMode
             + "\nGame storage: " + (runtime.privateGame != null ? "Private working copy" : "Installed folder")
@@ -567,11 +572,7 @@ public final class GameRuntimeService extends Service {
                 : graphicsRecovery == GraphicsRecovery.Mode.SYNCHRONOUS ? "synchronous rendering after loading stall" : "none")
             + "\nShader cache: " + (runtime.shadersReady ? "ready" : "original effects")
             + "\nElapsed: " + ((android.os.SystemClock.elapsedRealtime() - observedSince) / 1000) + "s";
-        try {
-            android.content.pm.PackageInfo app = getPackageManager().getPackageInfo(getPackageName(), 0);
-            platform += "\nLauncher: " + app.versionName + " (" + app.getLongVersionCode() + ")"
-                + "\nPage size: " + android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE);
-        } catch (Exception ignored) { }
+        platform += launcherInfo();
         runtimeStatus.publish(platform, stage, logFolder(), runtime.game.getPath(), getFilesDir().getPath(), getApplicationInfo().nativeLibraryDir);
     }
 

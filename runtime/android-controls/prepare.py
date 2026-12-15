@@ -29,11 +29,21 @@ def prepare(source, game, native_apk):
     if check.returncode:
         subprocess.run(['git', '-C', str(source), 'apply', '--check', patch], check=True)
         subprocess.run(['git', '-C', str(source), 'apply', patch], check=True)
-    for name in ('GameControls.java', 'GameMovement.java', 'GameMouse.java', 'GameRequirements.java', 'GameRuntimeActivity.java', 'GameRuntimeService.java', 'NativeRuntime.java', 'RuntimeProcesses.java', 'RuntimeProfile.java', 'RuntimeDiagnostics.java', 'RuntimeStatus.java', 'RuntimeReportStore.java', 'RuntimeReportActivity.java', 'RuntimeReportProvider.java', 'WinePrefix.java', 'RuntimeSession.java', 'GameStartup.java', 'RuntimeCheckCache.java', 'GameDisplay.java', 'GraphicsChoice.java', 'GraphicsQueue.java', 'GraphicsRecovery.java', 'ShaderCache.java'):
+    for name in (
+        'CombatAssist.java', 'CombatPanel.java', 'GameCodeCache.java', 'GameControls.java',
+        'GameDisplay.java', 'GameMouse.java', 'GameMovement.java', 'GameOverlay.java',
+        'GamePad.java', 'GameRequirements.java', 'GameRuntimeActivity.java', 'GameRuntimeService.java',
+        'GameStartup.java', 'GameTile.java', 'GameTouch.java', 'GraphicsChoice.java',
+        'GraphicsQueue.java', 'GraphicsRecovery.java', 'LauncherArtwork.java', 'LowMemoryTextures.java',
+        'MobilePackage.java',
+        'NativeRuntime.java', 'RuntimeCheckCache.java', 'RuntimeDiagnostics.java', 'RuntimeProcesses.java',
+        'RuntimeFiles.java', 'RuntimeProfile.java', 'RuntimeReportActivity.java', 'RuntimeReportProvider.java',
+        'RuntimeReportStore.java',
+        'RuntimeSession.java', 'RuntimeStatus.java', 'ShaderCache.java', 'TextureFiles.java',
+        'TouchPanel.java', 'TouchStyle.java', 'WinePrefix.java',
+    ):
         shutil.copyfile(here / name, source / 'lorie/src/main/java/com/termux/x11' / name)
     shutil.copyfile(here / 'AndroidManifest.xml', source / 'lorie/src/main/AndroidManifest.xml')
-    for name in ('LowMemoryTextures.java', 'MobilePackage.java', 'GameCodeCache.java', 'TextureFiles.java', 'GameTouch.java', 'GamePad.java', 'GameTile.java', 'CombatAssist.java', 'CombatPanel.java'):
-        shutil.copyfile(here / name, source / 'lorie/src/main/java/com/termux/x11' / name)
     shutil.copyfile(here / 'library.gradle', source / 'dungeon-runtime.gradle')
     build = source / 'lorie/build.gradle'
     include = 'apply from: rootProject.file("dungeon-runtime.gradle")'

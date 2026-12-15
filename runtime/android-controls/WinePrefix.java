@@ -81,15 +81,7 @@ final class WinePrefix {
     private static void copy(File source, File target) throws IOException {
         Path pending = Files.createTempFile(target.getParentFile().toPath(), ".wine-repair-", ".pending");
         try {
-            try (InputStream input = new FileInputStream(source); FileOutputStream output = new FileOutputStream(pending.toFile())) {
-                byte[] block = new byte[131072];
-                int count;
-                while ((count = input.read(block)) != -1) {
-                    if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
-                    output.write(block, 0, count);
-                }
-                output.getFD().sync();
-            }
+            RuntimeFiles.copyPending(source, pending.toFile(), null);
             Files.move(pending, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(pending); }
     }

@@ -59,28 +59,24 @@ public final class RuntimeReportActivity extends Activity {
             startActivityForResult(save, 1);
         });
         body.addView(actions);
-        button(body, "Graphics: " + GameRuntimeService.graphicsSetting(this), () -> {
-            String[] choices = new String[]{"Automatic", "Hardware", "Software"};
-            new android.app.AlertDialog.Builder(this).setTitle("Graphics for the next game launch")
-                .setSingleChoiceItems(choices, java.util.Arrays.asList(choices).indexOf(GameRuntimeService.graphicsSetting(this)), (dialog, choice) -> {
-                    GameRuntimeService.graphicsSetting(this, choices[choice]);
-                    dialog.dismiss();
-                    Toast.makeText(this, "Graphics saved. Stop and start the game to apply.", Toast.LENGTH_LONG).show();
-                    recreate();
-                }).setNegativeButton("Cancel", null).show();
-        });
-        button(body, "Rendering: " + GameRuntimeService.renderingSetting(this), () -> {
-            String[] choices = new String[]{"Automatic", "Performance", "Compatibility"};
-            new android.app.AlertDialog.Builder(this).setTitle("Rendering for the next game launch")
-                .setSingleChoiceItems(choices, java.util.Arrays.asList(choices).indexOf(GameRuntimeService.renderingSetting(this)), (dialog, choice) -> {
-                    GameRuntimeService.renderingSetting(this, choices[choice]);
-                    dialog.dismiss();
-                    Toast.makeText(this, "Rendering saved. Stop and start the game to apply.", Toast.LENGTH_LONG).show();
-                    recreate();
-                }).setNegativeButton("Cancel", null).show();
-        });
+        choice(body, "Graphics", GameRuntimeService.graphicsSetting(this),
+            value -> GameRuntimeService.graphicsSetting(this, value), "Automatic", "Hardware", "Software");
+        choice(body, "Rendering", GameRuntimeService.renderingSetting(this),
+            value -> GameRuntimeService.renderingSetting(this, value), "Automatic", "Performance", "Compatibility");
         button(body, "Close", this::finish);
         setContentView(body);
+    }
+
+    private void choice(LinearLayout body, String label, String selected,
+                        java.util.function.Consumer<String> save, String... options) {
+        button(body, label + ": " + selected, () ->
+            new android.app.AlertDialog.Builder(this).setTitle(label + " for the next game launch")
+                .setSingleChoiceItems(options, java.util.Arrays.asList(options).indexOf(selected), (dialog, index) -> {
+                    save.accept(options[index]);
+                    dialog.dismiss();
+                    Toast.makeText(this, label + " saved. Stop and start the game to apply.", Toast.LENGTH_LONG).show();
+                    recreate();
+                }).setNegativeButton("Cancel", null).show());
     }
 
     private interface Action { void run() throws Exception; }

@@ -72,7 +72,7 @@ public final class GameRuntimeActivity extends Activity {
         super.onCreate(saved);
         current = this;
         started = saved == null ? SystemClock.elapsedRealtime() : saved.getLong("started", SystemClock.elapsedRealtime());
-        font = Typeface.createFromAsset(getAssets(), "Fonts/SourceSerif4-Regular.otf");
+        font = TouchStyle.font(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setFitsSystemWindows(true);
