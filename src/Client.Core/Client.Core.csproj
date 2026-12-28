@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup><EmbeddedResource Include="directx-components.json" LogicalName="directx-components.json" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="addon-catalog.json" LogicalName="addon-catalog.json" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="client-compatibility.json" LogicalName="client-compatibility.json" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../../runtime/android-controls/wow64.json" LogicalName="android-runtime.json" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../../runtime/mac-wow64/wow64cpu.dll" LogicalName="mac-wow64cpu.dll" /></ItemGroup>
+  <PropertyGroup Condition="'$(AddonSetupPath)' == '' and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == '$(NETCoreSdkRuntimeIdentifier)') and Exists('../../../Dungeon Runners Addons/Installer/main.rs')">
+    <CargoExe>cargo</CargoExe>
+    <CargoExe Condition="'$(OS)' == 'Windows_NT' and Exists('$(USERPROFILE)/.cargo/bin/cargo.exe')">$(USERPROFILE)/.cargo/bin/cargo.exe</CargoExe>
+    <SetupProject>$(MSBuildProjectDirectory)/../../../Dungeon Runners Addons</SetupProject>
+    <SetupTarget>$(MSBuildProjectDirectory)/../../Temp/host-setup</SetupTarget>
+    <AddonSetupPath>$(SetupTarget)/release/addon-setup</AddonSetupPath>
+    <AddonSetupPath Condition="'$(OS)' == 'Windows_NT'">$(AddonSetupPath).exe</AddonSetupPath>
+  </PropertyGroup>
+  <Target Name="BuildAddonSetup" BeforeTargets="PrepareForBuild" Condition="'$(SetupProject)' != ''">
+    <Exec Command="&quot;$(CargoExe)&quot; build --manifest-path &quot;$(SetupProject)/Cargo.toml&quot; --target-dir &quot;$(SetupTarget)&quot; --release --locked --bin addon-setup" />
+  </Target>
+  <ItemGroup Condition="'$(AddonSetupPath)' != ''">
+    <EmbeddedResource Include="$(AddonSetupPath)" LogicalName="addon-setup" />
+  </ItemGroup>
+</Project>

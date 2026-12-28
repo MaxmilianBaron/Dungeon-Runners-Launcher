@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="123" height="28" viewBox="0 0 123 28" role="img" aria-label="Windows Install">
+  <title>Windows Install</title>
+  <g shape-rendering="crispEdges">
+    <rect width="42.25" height="28" fill="#555"/>
+    <rect x="42.25" width="80.75" height="28" fill="#2563eb"/>
+    <path fill="#fff" d="M9 7h6v6H9zM17 7h6v6h-6zM9 15h6v6H9zM17 15h6v6h-6z"/>
+  </g>
+  <text fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="100" font-weight="bold" transform="scale(.1)" x="826.25" y="175" textLength="567.5">INSTALL</text>
+</svg>

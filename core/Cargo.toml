@@ -1,0 +1,24 @@
+[package]
+name = "dungeon-client-core"
+edition = "2021"
+version = "0.1.0"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "profile_table"
+path = "tools/profile_table.rs"
+
+[[bin]]
+name = "runtime_check"
+path = "tools/runtime_check.rs"
+
+[[bin]]
+name = "windows_imports"
+path = "tools/windows_imports.rs"
+
+[[bin]]
+name = "build_wow64"
+path = "tools/build_wow64.rs"

@@ -1,0 +1,1182 @@
+{
+  "alsa-lib=1.2.8-1": [
+    {
+      "sha256": "6a9814b8083486a434b22028bcfb0d652f30b9c945f8c14e4462845710130e52",
+      "size": 2875,
+      "url": "https://deb.debian.org/debian/pool/main/a/alsa-lib/alsa-lib_1.2.8-1.dsc"
+    },
+    {
+      "sha256": "1ab01b74e33425ca99c2e36c0844fd6888273193bd898240fe8f93accbcbf347",
+      "size": 1091475,
+      "url": "https://deb.debian.org/debian/pool/main/a/alsa-lib/alsa-lib_1.2.8.orig.tar.bz2"
+    },
+    {
+      "sha256": "079a4da0b0276def3b7f816995858be41a46ba5a77097940e7d69469ff8e3cc2",
+      "size": 833,
+      "url": "https://deb.debian.org/debian/pool/main/a/alsa-lib/alsa-lib_1.2.8.orig.tar.bz2.asc"
+    },
+    {
+      "sha256": "58761e6731656727c8463e9019df879c8dccaabc07bd47a1abc8846aecae0b2a",
+      "size": 32520,
+      "url": "https://deb.debian.org/debian/pool/main/a/alsa-lib/alsa-lib_1.2.8-1.debian.tar.xz"
+    }
+  ],
+  "apparmor=3.0.8-3": [
+    {
+      "sha256": "f92c7dc0519e89747148af64d6678f526fde3925eb59d58f6414f8c1262f69e4",
+      "size": 2988,
+      "url": "https://deb.debian.org/debian/pool/main/a/apparmor/apparmor_3.0.8-3.dsc"
+    },
+    {
+      "sha256": "dfa0083d62bb469be7125da590f46ad1a2831e3a7beeffaaeadfc2fee8460e5c",
+      "size": 7946880,
+      "url": "https://deb.debian.org/debian/pool/main/a/apparmor/apparmor_3.0.8.orig.tar.gz"
+    },
+    {
+      "sha256": "7bdab44d99f837be97afdc8624ec2c546ee2901f67fda8e8044ab89cc4373c4a",
+      "size": 870,
+      "url": "https://deb.debian.org/debian/pool/main/a/apparmor/apparmor_3.0.8.orig.tar.gz.asc"
+    },
+    {
+      "sha256": "d27b585d61372f359fdc9dca388c790a61a25410790ff2ec780c491bceb826a0",
+      "size": 94604,
+      "url": "https://deb.debian.org/debian/pool/main/a/apparmor/apparmor_3.0.8-3.debian.tar.xz"
+    }
+  ],
+  "bash=5.2.15-2": [
+    {
+      "sha256": "f51753e946af43eb58549c81e03b35a47af9fe6c6364179ccd4ef862b7c3b2d3",
+      "size": 2317,
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.15-2.dsc"
+    },
+    {
+      "sha256": "7a315bc0e9d90713159e4390ec1096a41e4f33cd8cc3d1a749a8e5ad56600f51",
+      "size": 9997221,
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.15.orig.tar.gz"
+    },
+    {
+      "sha256": "998f8ea5b754a734ae7d8306e149c43d713ddfcf49623a036004b729237dbcca",
+      "size": 97380,
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.15-2.debian.tar.xz"
+    }
+  ],
+  "brotli=1.0.9-2+deb12u1": [
+    {
+      "sha256": "942ab3bccf28fa76d2c98a4e4a3a13390ee4484a2250d95a9ca46e6fbe0d6240",
+      "size": 1741,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/b/brotli/brotli_1.0.9-2+deb12u1.dsc"
+    },
+    {
+      "sha256": "f9e8d81d0405ba66d181529af42a3354f838c939095ff99930da6aa9cdf6fe46",
+      "size": 486984,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/b/brotli/brotli_1.0.9.orig.tar.gz"
+    },
+    {
+      "sha256": "110534b0960a4d013942f48c5dcdee34d39501fcb40cd24106e160ad233cc8be",
+      "size": 7828,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/b/brotli/brotli_1.0.9-2+deb12u1.debian.tar.xz"
+    }
+  ],
+  "bzip2=1.0.8-5": [
+    {
+      "sha256": "ed9c40f4de3f9e064535e15eac1c61a0f606763db98f4579dbc04067b94a8944",
+      "size": 2206,
+      "url": "https://deb.debian.org/debian/pool/main/b/bzip2/bzip2_1.0.8-5.dsc"
+    },
+    {
+      "sha256": "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269",
+      "size": 810029,
+      "url": "https://deb.debian.org/debian/pool/main/b/bzip2/bzip2_1.0.8.orig.tar.gz"
+    },
+    {
+      "sha256": "d68c6eba11d70e14319e24ef1451880a03023b2b75364646adb117086db36039",
+      "size": 26787,
+      "url": "https://deb.debian.org/debian/pool/main/b/bzip2/bzip2_1.0.8-5.debian.tar.bz2"
+    }
+  ],
+  "coreutils=9.1-1": [
+    {
+      "sha256": "2f2fca0a07a1a3f38e3ebeb4cbd97e97e675e77bed84f3e9d0b7e5da4cde75fc",
+      "size": 1848,
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.1-1.dsc"
+    },
+    {
+      "sha256": "61a1f410d78ba7e7f37a5a4f50e6d1320aca33375484a3255eddf17a38580423",
+      "size": 5712104,
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.1.orig.tar.xz"
+    },
+    {
+      "sha256": "45d4ae88d933a7d713ef038943e818a2488e759b6196a409788744cbc6df1832",
+      "size": 30624,
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.1-1.debian.tar.xz"
+    }
+  ],
+  "dbus=1.14.10-1~deb12u2": [
+    {
+      "sha256": "0c3e134a6144a35f0056845cdd6d68a298010daec1db31bce36da257af3a83ee",
+      "size": 3189,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/d/dbus/dbus_1.14.10-1~deb12u2.dsc"
+    },
+    {
+      "sha256": "ba1f21d2bd9d339da2d4aa8780c09df32fea87998b73da24f49ab9df1e36a50f",
+      "size": 1372328,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/d/dbus/dbus_1.14.10.orig.tar.xz"
+    },
+    {
+      "sha256": "5f292cd0603c3d736026ed3f4d1c1937847981669c1f0a389083518f013e1081",
+      "size": 833,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/d/dbus/dbus_1.14.10.orig.tar.xz.asc"
+    },
+    {
+      "sha256": "c340bcb10a1f34373295e2de4453fddd1edb763a58ea9b6a0f2af86eb464aefe",
+      "size": 78612,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/d/dbus/dbus_1.14.10-1~deb12u2.debian.tar.xz"
+    }
+  ],
+  "elfutils=0.188-2.1": [
+    {
+      "sha256": "2e73c5bfe9d0ddbf837742d638c43b049590ae1de8f6e3d9c2740c28e2550760",
+      "size": 3451,
+      "url": "https://deb.debian.org/debian/pool/main/e/elfutils/elfutils_0.188-2.1.dsc"
+    },
+    {
+      "sha256": "fb8b0e8d0802005b9a309c60c1d8de32dd2951b56f0c3a3cb56d21ce01595dff",
+      "size": 9112977,
+      "url": "https://deb.debian.org/debian/pool/main/e/elfutils/elfutils_0.188.orig.tar.bz2"
+    },
+    {
+      "sha256": "061bb59801b8a23de4b129acb242210889be2c25b43ad2bcc2eb04966a1823e6",
+      "size": 488,
+      "url": "https://deb.debian.org/debian/pool/main/e/elfutils/elfutils_0.188.orig.tar.bz2.asc"
+    },
+    {
+      "sha256": "dac77dc13f8f3bb2c541d631faf75216fc6640a359143a4545129ee096bc35ff",
+      "size": 42328,
+      "url": "https://deb.debian.org/debian/pool/main/e/elfutils/elfutils_0.188-2.1.debian.tar.xz"
+    }
+  ],
+  "expat=2.5.0-1+deb12u5": [
+    {
+      "sha256": "ef1c606d8e386052d3aea9b3b5ec43f3902107c007150960521781aa59ab1247",
+      "size": 1427,
+      "url": "https://snapshot.debian.org/file/e8f84b8dce2129f2ed6586099c36731d6edd3fca"
+    },
+    {
+      "sha256": "ab00ee05c7067fd10a35c5d2a4922ebba746ddd50ff83b79c828da17bbdf1757",
+      "size": 8320988,
+      "url": "https://snapshot.debian.org/file/03d9882ede56aa48919fbf50fe17614630257a82"
+    },
+    {
+      "sha256": "08bda5605c940a2068a8f5df2a798524d8f403eae6d01e4f7039074a8e244d9e",
+      "size": 67940,
+      "url": "https://snapshot.debian.org/file/51d2aae97c8694700c1a578a3218d83890e55f1e"
+    }
+  ],
+  "flac=1.4.2+ds-2": [
+    {
+      "sha256": "2f855e77c68e3e9818b47553bb4f33918fb558fe9cf58b30a089a99f811d3beb",
+      "size": 2278,
+      "url": "https://deb.debian.org/debian/pool/main/f/flac/flac_1.4.2+ds-2.dsc"
+    },
+    {
+      "sha256": "47274ac8fcb1f0e6caa91d29f943925d7a40c0a3f6357c3275773bdb1ee46638",
+      "size": 792804,
+      "url": "https://deb.debian.org/debian/pool/main/f/flac/flac_1.4.2+ds.orig.tar.xz"
+    },
+    {
+      "sha256": "8e3132e8e4a6e459c5a360c8a7e85c2aa6e2a0612687ef124ff65bcae82e90d8",
+      "size": 18820,
+      "url": "https://deb.debian.org/debian/pool/main/f/flac/flac_1.4.2+ds-2.debian.tar.xz"
+    }
+  ],
+  "fontconfig=2.14.1-4": [
+    {
+      "sha256": "8bb59d9c96ff8ef77df06dc65273fa398bf248f7e2448a8314989ec01ce74a58",
+      "size": 2693,
+      "url": "https://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig_2.14.1-4.dsc"
+    },
+    {
+      "sha256": "298e883f6e11d2c5e6d53c8a8394de58d563902cfab934e6be12fb5a5f361ef0",
+      "size": 1447044,
+      "url": "https://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig_2.14.1.orig.tar.xz"
+    },
+    {
+      "sha256": "9c2421c04c8d26a006166ad39e0be10de5f2e8149f508b6dbd87f1403275f4a5",
+      "size": 55972,
+      "url": "https://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig_2.14.1-4.debian.tar.xz"
+    }
+  ],
+  "freetype=2.12.1+dfsg-5+deb12u4": [
+    {
+      "sha256": "eead829b4bc79107e8e79c4da006110dffe264f9d48b3ba02f76cf7e84b64389",
+      "size": 3918,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/f/freetype/freetype_2.12.1+dfsg-5+deb12u4.dsc"
+    },
+    {
+      "sha256": "ce729d97f166a919a6a3037c949af01d5d6e1783614024d72683153f0bc5ef05",
+      "size": 263656,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/f/freetype/freetype_2.12.1+dfsg.orig-ft2demos.tar.xz"
+    },
+    {
+      "sha256": "0303e45fe1dc659f14353c276ac0ea1025b30e19ac8138c52d5df79b55726f14",
+      "size": 833,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/f/freetype/freetype_2.12.1+dfsg.orig-ft2demos.tar.xz.asc"
+    },
+    {
+      "sha256": "6664a32e4eedaa89f45422c1150e32da46fd301c972cbfd19d2dcc6dd96f07d1",
+      "size": 2038632,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/f/freetype/freetype_2.12.1+dfsg.orig-ft2docs.tar.xz"
+    },
+    {
+      "sha256": "e686683830c782c30cdd83278c8d5ed7ab930ae7d548682565b706322f44007f",
+      "size": 833,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/f/freetype/freetype_2.12.1+dfsg.orig-ft2docs.tar.xz.asc"
+    },
+    {
+      "sha256": "7dedb6b9adf331559daea614a83b8de42a753e685ec8e1c4bdb4529eb880b0d1",
+      "size": 2188492,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/f/freetype/freetype_2.12.1+dfsg.orig.tar.xz"
+    },
+    {
+      "sha256": "c625a97a78e4c74acd32e5b63b3973c9ea8a5c3d7b7f8f7c02def4421589c61b",
+      "size": 44844,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/f/freetype/freetype_2.12.1+dfsg-5+deb12u4.debian.tar.xz"
+    }
+  ],
+  "gcc-12=12.2.0-14+deb12u1": [
+    {
+      "sha256": "3aed0b189189c744dc9f4b74798a51d3e512ea85e492568db788a927c88e20ba",
+      "size": 27330,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/g/gcc-12/gcc-12_12.2.0-14+deb12u1.dsc"
+    },
+    {
+      "sha256": "b8298be16aeeb96a889c6afed0a8e2241b47452e89cc81fe65ea849d5c740fcb",
+      "size": 87090343,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/g/gcc-12/gcc-12_12.2.0.orig.tar.gz"
+    },
+    {
+      "sha256": "59f7f7763a0c355e3f27ff9e7ac80d06382b29939361a87e7b139226bfe7402e",
+      "size": 1675204,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/g/gcc-12/gcc-12_12.2.0-14+deb12u1.debian.tar.xz"
+    }
+  ],
+  "glibc=2.36-9+deb12u15": [
+    {
+      "sha256": "9990603d1c3cb9c732d6a78d47f01311cf6b874db1bb859f74744ab8033a6500",
+      "size": 9765,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.36-9+deb12u15.dsc"
+    },
+    {
+      "sha256": "a543c02070d46ccaf866957efd13f10c924daa74c86a90a0254db09a92a708ee",
+      "size": 19363988,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.36.orig.tar.xz"
+    },
+    {
+      "sha256": "d1c14cfb165f1c81f5adf11a8bc49f51362ca476ff411f7569401c57e0677ed1",
+      "size": 935296,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.36-9+deb12u15.debian.tar.xz"
+    }
+  ],
+  "icu=72.1-3+deb12u1": [
+    {
+      "sha256": "8fd50a21664422b2dd5df4e20175dce3396c89a3a85363db26dd4529bba62a92",
+      "size": 2284,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/i/icu/icu_72.1-3+deb12u1.dsc"
+    },
+    {
+      "sha256": "a2d2d38217092a7ed56635e34467f92f976b370e20182ad325edea6681a71d68",
+      "size": 26303933,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/i/icu/icu_72.1.orig.tar.gz"
+    },
+    {
+      "sha256": "87b6ff610d587292cec0444fa8cbbfb12994cb89bade40578f5ba6470de245c7",
+      "size": 659,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/i/icu/icu_72.1.orig.tar.gz.asc"
+    },
+    {
+      "sha256": "bd6b27fc0a18f6044a47cd96c7d687720b95e4f592718bf8e34c6391b7753a1d",
+      "size": 63620,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/i/icu/icu_72.1-3+deb12u1.debian.tar.xz"
+    }
+  ],
+  "lame=3.100-6": [
+    {
+      "sha256": "6a402771625fa80785a2b904697ba9c7e74a1ee4fa536354e9e88f08e2a4073b",
+      "size": 2168,
+      "url": "https://deb.debian.org/debian/pool/main/l/lame/lame_3.100-6.dsc"
+    },
+    {
+      "sha256": "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e",
+      "size": 1524133,
+      "url": "https://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz"
+    },
+    {
+      "sha256": "35c6af528d139737c8beede450ad99fe0c1f1764455d23321038b5c4a2b4574c",
+      "size": 13320,
+      "url": "https://deb.debian.org/debian/pool/main/l/lame/lame_3.100-6.debian.tar.xz"
+    }
+  ],
+  "libandroid-shmem=0.7": [
+    {
+      "sha256": "1e5ff8459bc0a8c229dd8a94b27d119987e09ef3414331c2b5ebfff20b98e867",
+      "size": 8891,
+      "url": "https://github.com/termux/libandroid-shmem/archive/refs/tags/v0.7.tar.gz"
+    }
+  ],
+  "libasyncns=0.8-6": [
+    {
+      "sha256": "d6a3cccafadceda0bd1542c6325c6238ec34a8ff85276d6f2e5914e282c67dc6",
+      "size": 1921,
+      "url": "https://deb.debian.org/debian/pool/main/liba/libasyncns/libasyncns_0.8-6.dsc"
+    },
+    {
+      "sha256": "4f1a66e746cbe54ff3c2fbada5843df4fbbbe7481d80be003e8d11161935ab74",
+      "size": 341591,
+      "url": "https://deb.debian.org/debian/pool/main/liba/libasyncns/libasyncns_0.8.orig.tar.gz"
+    },
+    {
+      "sha256": "69b23a155b8a3da3bf68b1e440283e117c55e92bd3b4aa308605fe3f1164485e",
+      "size": 4564,
+      "url": "https://deb.debian.org/debian/pool/main/liba/libasyncns/libasyncns_0.8-6.debian.tar.xz"
+    }
+  ],
+  "libbsd=0.11.7-2": [
+    {
+      "sha256": "21c62d65fa3b914d765b733fb0e03d331db830df45f1a5225f95902567f05146",
+      "size": 2330,
+      "url": "https://deb.debian.org/debian/pool/main/libb/libbsd/libbsd_0.11.7-2.dsc"
+    },
+    {
+      "sha256": "9baa186059ebbf25c06308e9f991fda31f7183c0f24931826d83aa6abd8a0261",
+      "size": 418508,
+      "url": "https://deb.debian.org/debian/pool/main/libb/libbsd/libbsd_0.11.7.orig.tar.xz"
+    },
+    {
+      "sha256": "b470d3fa5ad6948de7a85891e652970828f26eb7057028d57b94fa8644af934a",
+      "size": 833,
+      "url": "https://deb.debian.org/debian/pool/main/libb/libbsd/libbsd_0.11.7.orig.tar.xz.asc"
+    },
+    {
+      "sha256": "e588e52a99415226767362637071764ebfaf454450bda64d53652e7a451d3e67",
+      "size": 18116,
+      "url": "https://deb.debian.org/debian/pool/main/libb/libbsd/libbsd_0.11.7-2.debian.tar.xz"
+    }
+  ],
+  "libcap2=1:2.66-4+deb12u3": [
+    {
+      "sha256": "56b6fa8db84a0e80b48522cbcafb0353282a7dbb5605c81b021e0862b120d1c9",
+      "size": 2236,
+      "url": "https://deb.debian.org/debian/pool/main/libc/libcap2/libcap2_2.66-4+deb12u3.dsc"
+    },
+    {
+      "sha256": "15c40ededb3003d70a283fe587a36b7d19c8b3b554e33f86129c059a4bb466b2",
+      "size": 181592,
+      "url": "https://deb.debian.org/debian/pool/main/libc/libcap2/libcap2_2.66.orig.tar.xz"
+    },
+    {
+      "sha256": "124ec52e286e8617a7fb8e576390abbf60f6674e065504459f32af20817eaa13",
+      "size": 23944,
+      "url": "https://deb.debian.org/debian/pool/main/libc/libcap2/libcap2_2.66-4+deb12u3.debian.tar.xz"
+    }
+  ],
+  "libdrm=2.4.114-1": [
+    {
+      "sha256": "b75e05ea6f6cac0643fc07c234b645c6a0f59b53e13abd4e3b76c11439e74a9a",
+      "size": 3296,
+      "url": "https://deb.debian.org/debian/pool/main/libd/libdrm/libdrm_2.4.114-1.dsc"
+    },
+    {
+      "sha256": "3049cf843a47d12e5eeefbc3be3496d782fa09f42346bf0b7defe3d1e598d026",
+      "size": 471664,
+      "url": "https://deb.debian.org/debian/pool/main/libd/libdrm/libdrm_2.4.114.orig.tar.xz"
+    },
+    {
+      "sha256": "61f65cd5f26793c84f997e99943f139d651bb0f7026df2b713ec45a49804c1eb",
+      "size": 833,
+      "url": "https://deb.debian.org/debian/pool/main/libd/libdrm/libdrm_2.4.114.orig.tar.xz.asc"
+    },
+    {
+      "sha256": "35bfc56b7dccd6f374c3bd74bd0b96105561899a26a13411eb56e5179eff596c",
+      "size": 60032,
+      "url": "https://deb.debian.org/debian/pool/main/libd/libdrm/libdrm_2.4.114-1.debian.tar.xz"
+    }
+  ],
+  "libedit=3.1-20221030-2": [
+    {
+      "sha256": "6e701f5e0bcd81f80fe3686d84861e9d9247e247ed08fb96ffc3746102aedd21",
+      "size": 2281,
+      "url": "https://deb.debian.org/debian/pool/main/libe/libedit/libedit_3.1-20221030-2.dsc"
+    },
+    {
+      "sha256": "f0925a5adf4b1bf116ee19766b7daa766917aec198747943b1c4edf67a4be2bb",
+      "size": 533261,
+      "url": "https://deb.debian.org/debian/pool/main/libe/libedit/libedit_3.1-20221030.orig.tar.gz"
+    },
+    {
+      "sha256": "ab1ec0e03ae5122831a02d9a0be2afa4b91d739cd459ee1e168c917bae66b622",
+      "size": 16488,
+      "url": "https://deb.debian.org/debian/pool/main/libe/libedit/libedit_3.1-20221030-2.debian.tar.xz"
+    }
+  ],
+  "libffi=3.4.4-1": [
+    {
+      "sha256": "21c9ef156b6766535cb014e0765142c8104ffbcd73f003ecfa80cfb314baa4f0",
+      "size": 1951,
+      "url": "https://deb.debian.org/debian/pool/main/libf/libffi/libffi_3.4.4-1.dsc"
+    },
+    {
+      "sha256": "d66c56ad259a82cf2a9dfc408b32bf5da52371500b84745f7fb8b645712df676",
+      "size": 1362394,
+      "url": "https://deb.debian.org/debian/pool/main/libf/libffi/libffi_3.4.4.orig.tar.gz"
+    },
+    {
+      "sha256": "161b210bfd2ada0b15b0d2a2a98ffc779cd4a68661a7fdf46f61732493db0895",
+      "size": 10380,
+      "url": "https://deb.debian.org/debian/pool/main/libf/libffi/libffi_3.4.4-1.debian.tar.xz"
+    }
+  ],
+  "libgcrypt20=1.10.1-3+deb12u1": [
+    {
+      "sha256": "1bd12e7e03f5c60177a65ba4b838466033eaeca191111c570d444104d0d6e6d3",
+      "size": 2975,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libg/libgcrypt20/libgcrypt20_1.10.1-3+deb12u1.dsc"
+    },
+    {
+      "sha256": "ef14ae546b0084cd84259f61a55e07a38c3b53afc0f546bffcef2f01baffe9de",
+      "size": 3778457,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libg/libgcrypt20/libgcrypt20_1.10.1.orig.tar.bz2"
+    },
+    {
+      "sha256": "9da6ae5e8b1c253607be7e951b568932740c143ee519f6b3392ece8211e84e33",
+      "size": 228,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libg/libgcrypt20/libgcrypt20_1.10.1.orig.tar.bz2.asc"
+    },
+    {
+      "sha256": "a827828973467fe4469729c51124a2b8a8682911369840f66842816190bd7e6c",
+      "size": 41076,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libg/libgcrypt20/libgcrypt20_1.10.1-3+deb12u1.debian.tar.xz"
+    }
+  ],
+  "libglvnd=1.6.0-1": [
+    {
+      "sha256": "b4cf154ee18eda923f21683383306146464304be501923a67c30bd3a4d2836a1",
+      "size": 2687,
+      "url": "https://deb.debian.org/debian/pool/main/libg/libglvnd/libglvnd_1.6.0-1.dsc"
+    },
+    {
+      "sha256": "e31dd71441604cf7467397e740af8070caa84133b5ed71241d3d5ca84c950baf",
+      "size": 832902,
+      "url": "https://deb.debian.org/debian/pool/main/libg/libglvnd/libglvnd_1.6.0.orig.tar.gz"
+    },
+    {
+      "sha256": "81f62b1ba9efdbdfd3fd54282759aac84c74eeb479bf36375bbb5ca34952cb9e",
+      "size": 22272,
+      "url": "https://deb.debian.org/debian/pool/main/libg/libglvnd/libglvnd_1.6.0-1.debian.tar.xz"
+    }
+  ],
+  "libgpg-error=1.46-1": [
+    {
+      "sha256": "f1fe4ca2f252f797c2819b0eae1e284e2f0b2c7ac8ec16209054ae45878aaafe",
+      "size": 2273,
+      "url": "https://deb.debian.org/debian/pool/main/libg/libgpg-error/libgpg-error_1.46-1.dsc"
+    },
+    {
+      "sha256": "b7e11a64246bbe5ef37748de43b245abd72cfcd53c9ae5e7fc5ca59f1c81268d",
+      "size": 1014291,
+      "url": "https://deb.debian.org/debian/pool/main/libg/libgpg-error/libgpg-error_1.46.orig.tar.bz2"
+    },
+    {
+      "sha256": "e0eb40e705068858ee43b6462b204aacf5a554fe4a17cfe63ea99e9612f72e9d",
+      "size": 228,
+      "url": "https://deb.debian.org/debian/pool/main/libg/libgpg-error/libgpg-error_1.46.orig.tar.bz2.asc"
+    },
+    {
+      "sha256": "2f80416e16dead749fb6a31a0a3703ae9e562bd32fc4d72184636a1501cd86ef",
+      "size": 18532,
+      "url": "https://deb.debian.org/debian/pool/main/libg/libgpg-error/libgpg-error_1.46-1.debian.tar.xz"
+    }
+  ],
+  "libmd=1.0.4-2": [
+    {
+      "sha256": "5e060cb277f31e67b91033e05ece00832ca8056decba873b1698a5680414a177",
+      "size": 2264,
+      "url": "https://deb.debian.org/debian/pool/main/libm/libmd/libmd_1.0.4-2.dsc"
+    },
+    {
+      "sha256": "f51c921042e34beddeded4b75557656559cf5b1f2448033b4c1eec11c07e530f",
+      "size": 264472,
+      "url": "https://deb.debian.org/debian/pool/main/libm/libmd/libmd_1.0.4.orig.tar.xz"
+    },
+    {
+      "sha256": "32deebe1cfab127ee69a3e8c8caf439e459b7cdcdd7535fe021cb485adc14057",
+      "size": 833,
+      "url": "https://deb.debian.org/debian/pool/main/libm/libmd/libmd_1.0.4.orig.tar.xz.asc"
+    },
+    {
+      "sha256": "a27a2221b1a81e192455e2e93da2e313b21e489f6ac2bcf84b0b813dc3fe261b",
+      "size": 10204,
+      "url": "https://deb.debian.org/debian/pool/main/libm/libmd/libmd_1.0.4-2.debian.tar.xz"
+    }
+  ],
+  "libogg=1.3.5-3": [
+    {
+      "sha256": "dd0bac7c6961f95290250f82940aba93582edc3924372afc8fd310af5db995a0",
+      "size": 2206,
+      "url": "https://deb.debian.org/debian/pool/main/libo/libogg/libogg_1.3.5-3.dsc"
+    },
+    {
+      "sha256": "c4d91be36fc8e54deae7575241e03f4211eb102afb3fc0775fbbc1b740016705",
+      "size": 429076,
+      "url": "https://deb.debian.org/debian/pool/main/libo/libogg/libogg_1.3.5.orig.tar.xz"
+    },
+    {
+      "sha256": "980cc7c95d72d2a9c56cf9d602b8296c6551528890f28fee6769b801ea0e54f3",
+      "size": 18012,
+      "url": "https://deb.debian.org/debian/pool/main/libo/libogg/libogg_1.3.5-3.debian.tar.xz"
+    }
+  ],
+  "libpciaccess=0.17-2": [
+    {
+      "sha256": "748486b2c15a9e70a4db39209dffa0129fdc721b9e91a3777936af64cdd545e9",
+      "size": 2291,
+      "url": "https://deb.debian.org/debian/pool/main/libp/libpciaccess/libpciaccess_0.17-2.dsc"
+    },
+    {
+      "sha256": "bf6985a77d2ecb00e2c79da3edfb26b909178ffca3f2e9d14ed0620259ab733b",
+      "size": 490419,
+      "url": "https://deb.debian.org/debian/pool/main/libp/libpciaccess/libpciaccess_0.17.orig.tar.gz"
+    },
+    {
+      "sha256": "f8eb8809b95f6bed9f5fe315d84c45b7a4c2ef2d0e3d94b942f6c76548c80cdd",
+      "size": 801,
+      "url": "https://deb.debian.org/debian/pool/main/libp/libpciaccess/libpciaccess_0.17.orig.tar.gz.asc"
+    },
+    {
+      "sha256": "8cbb170711236a2d059a86fa9db72cf53a66548db3d5c3ecebcea2f6ea17e7c9",
+      "size": 34513,
+      "url": "https://deb.debian.org/debian/pool/main/libp/libpciaccess/libpciaccess_0.17-2.diff.gz"
+    }
+  ],
+  "libpng1.6=1.6.39-2+deb12u6": [
+    {
+      "sha256": "efd9099f7f74c7bcd4f1540a97be3ce1cb9bc4ff97dfc2062ea66117b17ce686",
+      "size": 2302,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libp/libpng1.6/libpng1.6_1.6.39-2+deb12u6.dsc"
+    },
+    {
+      "sha256": "a00e9d2f2f664186e4202db9299397f851aea71b36a35e74910b8820e380d441",
+      "size": 1519415,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libp/libpng1.6/libpng1.6_1.6.39.orig.tar.gz"
+    },
+    {
+      "sha256": "bfb66eb5c000c6ce8dc4d6a146c2a81627143b8869f1e9ac9c1e5a286af3dc36",
+      "size": 51244,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libp/libpng1.6/libpng1.6_1.6.39-2+deb12u6.debian.tar.xz"
+    }
+  ],
+  "libsndfile=1.2.0-1+deb12u1": [
+    {
+      "sha256": "74686b038b925f4b238d0a37e36671e5b924fe1678083037494923140403fa8e",
+      "size": 2418,
+      "url": "https://deb.debian.org/debian/pool/main/libs/libsndfile/libsndfile_1.2.0-1+deb12u1.dsc"
+    },
+    {
+      "sha256": "62dc4e2bcd45f6f0e89cbc3522cc90eb174dca0eef0a0d19ead289833b390cd7",
+      "size": 684253,
+      "url": "https://deb.debian.org/debian/pool/main/libs/libsndfile/libsndfile_1.2.0.orig.tar.gz"
+    },
+    {
+      "sha256": "77b8c1c5fc6d110f08535ccb76f65c284a441e544a0698e3dee65c5bda882eee",
+      "size": 21412,
+      "url": "https://deb.debian.org/debian/pool/main/libs/libsndfile/libsndfile_1.2.0-1+deb12u1.debian.tar.xz"
+    }
+  ],
+  "libtalloc=2.6.0": [
+    {
+      "sha256": "26e4cfaaf37ef924b453079fcc08ef5deb612caf6579b11fe29ebedd6f60d93d",
+      "size": 697450,
+      "url": "https://www.samba.org/ftp/talloc/talloc-2.6.0.tar.gz"
+    }
+  ],
+  "libusb-1.0=2:1.0.26-1": [
+    {
+      "sha256": "3d75673e367fab1d0ca1ef29276ff4ea31dd7678c9573c10975e8d80bdbd0b14",
+      "size": 2144,
+      "url": "https://deb.debian.org/debian/pool/main/libu/libusb-1.0/libusb-1.0_1.0.26-1.dsc"
+    },
+    {
+      "sha256": "12ce7a61fc9854d1d2a1ffe095f7b5fac19ddba095c259e6067a46500381b5a5",
+      "size": 620534,
+      "url": "https://deb.debian.org/debian/pool/main/libu/libusb-1.0/libusb-1.0_1.0.26.orig.tar.bz2"
+    },
+    {
+      "sha256": "fdf5de721b46c9f411f833f531176f93de9e2b15101d55a4bff36ea6af0e0226",
+      "size": 11524,
+      "url": "https://deb.debian.org/debian/pool/main/libu/libusb-1.0/libusb-1.0_1.0.26-1.debian.tar.xz"
+    }
+  ],
+  "libvorbis=1.3.7-1": [
+    {
+      "sha256": "b25d27beb9162607c95cf58aa2b764d110bd1a1568d3926a96c523320b49171f",
+      "size": 2362,
+      "url": "https://deb.debian.org/debian/pool/main/libv/libvorbis/libvorbis_1.3.7-1.dsc"
+    },
+    {
+      "sha256": "0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab",
+      "size": 1658963,
+      "url": "https://deb.debian.org/debian/pool/main/libv/libvorbis/libvorbis_1.3.7.orig.tar.gz"
+    },
+    {
+      "sha256": "c5c40944a3fc1cdd1ce019ef21f580ce5ed3b9f30e0cba7b3d859e8d9fea631f",
+      "size": 11600,
+      "url": "https://deb.debian.org/debian/pool/main/libv/libvorbis/libvorbis_1.3.7-1.debian.tar.xz"
+    }
+  ],
+  "libx11=2:1.8.4-2+deb12u2": [
+    {
+      "sha256": "d7374ec568d895f9e5919ebdbd94301e2acb9e8b307a39ac8708082aa1757fa3",
+      "size": 2544,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libx11/libx11_1.8.4-2+deb12u2.dsc"
+    },
+    {
+      "sha256": "efd3a3a43c1f177edc2c205bedb0719b6648203595e54c0b83a32576aeaca7cd",
+      "size": 3168573,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libx11/libx11_1.8.4.orig.tar.gz"
+    },
+    {
+      "sha256": "9d9a6bcdd81a40ed377b2981a4d40a0db1315d095e9ccc35a0ba78e692df8591",
+      "size": 801,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libx11/libx11_1.8.4.orig.tar.gz.asc"
+    },
+    {
+      "sha256": "3b3b43eabf8a58dda4442031652cc2294b50fe46129d6943937bf320d8a62243",
+      "size": 115499,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libx11/libx11_1.8.4-2+deb12u2.diff.gz"
+    }
+  ],
+  "libxau=1:1.0.9-1": [
+    {
+      "sha256": "e6e059652cda7e5a49b6c9a70667639f32d629c20320487d16c642a06c1ebf85",
+      "size": 2183,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxau/libxau_1.0.9-1.dsc"
+    },
+    {
+      "sha256": "1f123d8304b082ad63a9e89376400a3b1d4c29e67e3ea07b3f659cccca690eea",
+      "size": 394068,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxau/libxau_1.0.9.orig.tar.gz"
+    },
+    {
+      "sha256": "af6104aaf3c5ede529e381237dd60f49640ec96593a84502fa493b86582b2f04",
+      "size": 801,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxau/libxau_1.0.9.orig.tar.gz.asc"
+    },
+    {
+      "sha256": "7b34899563f172e8f11d061de41b58fe1c32f8683d985e57686677ccb7299a9a",
+      "size": 10193,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxau/libxau_1.0.9-1.diff.gz"
+    }
+  ],
+  "libxcb=1.15-1": [
+    {
+      "sha256": "f689569f33e70ca4c95c91b094d0659eb49a958d9ac43186640338f9290e298b",
+      "size": 5344,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb_1.15-1.dsc"
+    },
+    {
+      "sha256": "1cb65df8543a69ec0555ac696123ee386321dfac1964a3da39976c9a05ad724d",
+      "size": 650774,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb_1.15.orig.tar.gz"
+    },
+    {
+      "sha256": "639c719ed06ffc397b200a209abd1a049e21e9e19431fb14c9ca870de01a6eac",
+      "size": 26267,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb_1.15-1.diff.gz"
+    }
+  ],
+  "libxcomposite=1:0.4.5-1": [
+    {
+      "sha256": "41b93952b43dfac6b0acde3ea9b6330d44fd7c96b6a38eba6d82094b88e436e8",
+      "size": 2067,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcomposite/libxcomposite_0.4.5-1.dsc"
+    },
+    {
+      "sha256": "581c7fc0f41a99af38b1c36b9be64bc13ef3f60091cd3f01105bbc7c01617d6c",
+      "size": 386513,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcomposite/libxcomposite_0.4.5.orig.tar.gz"
+    },
+    {
+      "sha256": "b5e99d78f5260a7c27ac4c166f981e8c2eab44cff08f9ab64da3ee7150854410",
+      "size": 7547,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcomposite/libxcomposite_0.4.5-1.diff.gz"
+    }
+  ],
+  "libxcursor=1:1.2.1-1": [
+    {
+      "sha256": "21a56399ce0c41395446f617dd623ca98406897fff1ab45402b7045378367240",
+      "size": 2231,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcursor/libxcursor_1.2.1-1.dsc"
+    },
+    {
+      "sha256": "77f96b9ad0a3c422cfa826afabaf1e02b9bfbfc8908c5fa1a45094faad074b98",
+      "size": 415378,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcursor/libxcursor_1.2.1.orig.tar.gz"
+    },
+    {
+      "sha256": "2c907ea70a6ff935f1d143a4306b61edee48e4786299b8724b8f179bae5628cb",
+      "size": 9012,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcursor/libxcursor_1.2.1-1.debian.tar.xz"
+    }
+  ],
+  "libxdmcp=1:1.1.2-3": [
+    {
+      "sha256": "f9697dca6a275aeee9a3eee9fb2d55e0f77485481e8b84efc6950fc9b1988460",
+      "size": 2145,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxdmcp/libxdmcp_1.1.2-3.dsc"
+    },
+    {
+      "sha256": "6f7c7e491a23035a26284d247779174dedc67e34e93cc3548b648ffdb6fc57c0",
+      "size": 404115,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxdmcp/libxdmcp_1.1.2.orig.tar.gz"
+    },
+    {
+      "sha256": "5844df115c17e5ba40ac116f80373304d821c607e763ef6f40562421f5cc0cf3",
+      "size": 18017,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxdmcp/libxdmcp_1.1.2-3.diff.gz"
+    }
+  ],
+  "libxext=2:1.3.4-1": [
+    {
+      "sha256": "25024f57d955739c6b858822bf93ec3c71400b56fc0d666826f440e3661fd7c0",
+      "size": 2118,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxext/libxext_1.3.4-1.dsc"
+    },
+    {
+      "sha256": "8ef0789f282826661ff40a8eef22430378516ac580167da35cc948be9041aac1",
+      "size": 494434,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxext/libxext_1.3.4.orig.tar.gz"
+    },
+    {
+      "sha256": "b975870d6a7b791ffbe2d57efdf6e20c250c5e76d12e45b04c8655f593bb8337",
+      "size": 12509,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxext/libxext_1.3.4-1.diff.gz"
+    }
+  ],
+  "libxfixes=1:6.0.0-2": [
+    {
+      "sha256": "d1958d4b89d749c7d05df7d6ec2215bf11527f9ae914c0f2da48672c6165c65e",
+      "size": 2240,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxfixes/libxfixes_6.0.0-2.dsc"
+    },
+    {
+      "sha256": "82045da5625350838390c9440598b90d69c882c324ca92f73af9f0e992cb57c7",
+      "size": 387810,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxfixes/libxfixes_6.0.0.orig.tar.gz"
+    },
+    {
+      "sha256": "e5598f42aa32140936c7772ab4d99ba35ecb859c29adc1703bb51440e7a54928",
+      "size": 195,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxfixes/libxfixes_6.0.0.orig.tar.gz.asc"
+    },
+    {
+      "sha256": "24f13645909ecfd63a21568e515cfc962692c468d7dcf8cb97212d2445f60a3b",
+      "size": 17318,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxfixes/libxfixes_6.0.0-2.diff.gz"
+    }
+  ],
+  "libxi=2:1.8-1": [
+    {
+      "sha256": "e0d7aa019b62d832c922ae240e5fc3d38b36b0f682025db3525d2b38e075f103",
+      "size": 2110,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxi/libxi_1.8-1.dsc"
+    },
+    {
+      "sha256": "c80fd200a1190e4406bb4cc6958839d9651638cb47fa546a595d4bebcd3b9e2d",
+      "size": 616977,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxi/libxi_1.8.orig.tar.gz"
+    },
+    {
+      "sha256": "a17c6e5f3e62a7c82b072bfc0a63b8519a5b864c3c99c8fac54d7e69529742f2",
+      "size": 24532,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxi/libxi_1.8-1.diff.gz"
+    }
+  ],
+  "libxinerama=2:1.1.4-3": [
+    {
+      "sha256": "5fe68b94d4cbc4be1ba37bbf676fbece3920b2c59a33cc94c4e4c7a140958edd",
+      "size": 2088,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxinerama/libxinerama_1.1.4-3.dsc"
+    },
+    {
+      "sha256": "64de45e18cc76b8e703cb09b3c9d28bd16e3d05d5cd99f2d630de2d62c3acc18",
+      "size": 380740,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxinerama/libxinerama_1.1.4.orig.tar.gz"
+    },
+    {
+      "sha256": "127f99cde4e62d8ed0c11acda9491926df693b31bed4f56fc1cba39c461444d9",
+      "size": 8436,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxinerama/libxinerama_1.1.4-3.diff.gz"
+    }
+  ],
+  "libxml2=2.9.14+dfsg-1.3~deb12u4": [
+    {
+      "sha256": "de59e0146715a6edb188729823fe13a597b2b9968c69f7e9e32b4c7ef2ad06e1",
+      "size": 2610,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3~deb12u4.dsc"
+    },
+    {
+      "sha256": "4fe913dec8b1ab89d13b489b419a8203176ea39e931eaa0d25b17eafb9c279e9",
+      "size": 2351200,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libxml2/libxml2_2.9.14+dfsg.orig.tar.xz"
+    },
+    {
+      "sha256": "8c2f4b1b03579a3010c4135e57c7754544bf8085960537532faaa0feb0f2930b",
+      "size": 47500,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3~deb12u4.debian.tar.xz"
+    }
+  ],
+  "libxrandr=2:1.5.2-2": [
+    {
+      "sha256": "419b5e89cb8021997ade4683baf8db06abe56b13ab05aad3a91705b2efaf1d8d",
+      "size": 2104,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxrandr/libxrandr_1.5.2-2.dsc"
+    },
+    {
+      "sha256": "3f10813ab355e7a09f17e147d61b0ce090d898a5ea5b5519acd0ef68675dcf8e",
+      "size": 411714,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxrandr/libxrandr_1.5.2.orig.tar.gz"
+    },
+    {
+      "sha256": "43ebe140faad01d1b7eeba629b92cf2d953baecb1d875597ac0cc359cfcdd8ef",
+      "size": 15844,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxrandr/libxrandr_1.5.2-2.diff.gz"
+    }
+  ],
+  "libxrender=1:0.9.10-1.1": [
+    {
+      "sha256": "348ab15d05f1d802da485e4c6abdb9d5419691fb7c8ce44ca5b17b2b7f889ce8",
+      "size": 2072,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxrender/libxrender_0.9.10-1.1.dsc"
+    },
+    {
+      "sha256": "770527cce42500790433df84ec3521e8bf095dfe5079454a92236494ab296adf",
+      "size": 373717,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxrender/libxrender_0.9.10.orig.tar.gz"
+    },
+    {
+      "sha256": "caf8c84085b3b0d073f738fa12d32d4eca2d8b669cb3c7f1b1cd2ce64b7b10b7",
+      "size": 15201,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxrender/libxrender_0.9.10-1.1.diff.gz"
+    }
+  ],
+  "libxshmfence=1.3-1": [
+    {
+      "sha256": "7da3e1195622ab34427bd5d09167b1f44ed1a3e828782fa8e618f1181c56194a",
+      "size": 2096,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxshmfence/libxshmfence_1.3-1.dsc"
+    },
+    {
+      "sha256": "7eb3d46ad91bab444f121d475b11b39273142d090f7e9ac43e6a87f4ff5f902c",
+      "size": 378960,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxshmfence/libxshmfence_1.3.orig.tar.gz"
+    },
+    {
+      "sha256": "85422af90300523b8fb27e697b59418f18bd7cd5c849161fd0be64c91ce94698",
+      "size": 17456,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxshmfence/libxshmfence_1.3-1.diff.gz"
+    }
+  ],
+  "libxxf86vm=1:1.1.4-1": [
+    {
+      "sha256": "5a3aded030a415b0d6c201d2b9d3af36f241dc981f10052fd4c2b56d59597838",
+      "size": 2078,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxxf86vm/libxxf86vm_1.1.4-1.dsc"
+    },
+    {
+      "sha256": "5108553c378a25688dcb57dca383664c36e293d60b1505815f67980ba9318a99",
+      "size": 363146,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxxf86vm/libxxf86vm_1.1.4.orig.tar.gz"
+    },
+    {
+      "sha256": "e0f11739d28c7a4475820ebda26e6f29e6cfa80b99a3513c075471132c81725b",
+      "size": 8040,
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxxf86vm/libxxf86vm_1.1.4-1.diff.gz"
+    }
+  ],
+  "libzstd=1.5.4+dfsg2-5+deb12u1": [
+    {
+      "sha256": "712e003018d933a86d128747157e41fbf8901487791931239998c83cb0926a2b",
+      "size": 2621,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd_1.5.4+dfsg2-5+deb12u1.dsc"
+    },
+    {
+      "sha256": "8cf4bbb65e77ec348d052c8d6230eba66d435bddf64c8b5be2fcb16880c19953",
+      "size": 1582660,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd_1.5.4+dfsg2.orig.tar.xz"
+    },
+    {
+      "sha256": "be007507630aabfc7d88d5d3c467115935ca22025253491d525e0119bbb23d40",
+      "size": 833,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd_1.5.4+dfsg2.orig.tar.xz.asc"
+    },
+    {
+      "sha256": "3fc65ef89cc6f2e0e31846122fa93b0ec2ad6e0c3a18480d82fc4ecfbf7fb5d4",
+      "size": 223552,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd_1.5.4+dfsg2-5+deb12u1.debian.tar.xz"
+    }
+  ],
+  "llvm-toolchain-15=1:15.0.6-4": [
+    {
+      "sha256": "c357851e89ddb0e0e81c60614690f439bc974452747cd129c9f125ddccdf250c",
+      "size": 7419,
+      "url": "https://deb.debian.org/debian/pool/main/l/llvm-toolchain-15/llvm-toolchain-15_15.0.6-4.dsc"
+    },
+    {
+      "sha256": "076ac9fe372b3141b4fcbee80abfae34f9574fdb959cd8d14a7fd3f39ff89399",
+      "size": 136794284,
+      "url": "https://deb.debian.org/debian/pool/main/l/llvm-toolchain-15/llvm-toolchain-15_15.0.6.orig.tar.xz"
+    },
+    {
+      "sha256": "78f1e31b1d615755175b1d2d4e8427cecf2fd55a78b42b2fa7f98b538cfed7b5",
+      "size": 163088,
+      "url": "https://deb.debian.org/debian/pool/main/l/llvm-toolchain-15/llvm-toolchain-15_15.0.6-4.debian.tar.xz"
+    }
+  ],
+  "lm-sensors=1:3.6.0-7.1": [
+    {
+      "sha256": "da1208dc61081db520cb140be4e2127504cf101db9342c3297206fbfe95b52d5",
+      "size": 2100,
+      "url": "https://deb.debian.org/debian/pool/main/l/lm-sensors/lm-sensors_3.6.0-7.1.dsc"
+    },
+    {
+      "sha256": "0591f9fa0339f0d15e75326d0365871c2d4e2ed8aa1ff759b3a55d3734b7d197",
+      "size": 273209,
+      "url": "https://deb.debian.org/debian/pool/main/l/lm-sensors/lm-sensors_3.6.0.orig.tar.gz"
+    },
+    {
+      "sha256": "cd9b13590870bc031de1c587d7572feb1086aafc93293d21530283c75af1cbf1",
+      "size": 26324,
+      "url": "https://deb.debian.org/debian/pool/main/l/lm-sensors/lm-sensors_3.6.0-7.1.debian.tar.xz"
+    }
+  ],
+  "lz4=1.9.4-1": [
+    {
+      "sha256": "e16302bca544d08d106efc216541f4a0403c8f8a5fad5eaac7588223a55af263",
+      "size": 1951,
+      "url": "https://deb.debian.org/debian/pool/main/l/lz4/lz4_1.9.4-1.dsc"
+    },
+    {
+      "sha256": "0b0e3aa07c8c063ddf40b082bdf7e37a1562bda40a0ff5272957f3e987e0e54b",
+      "size": 354063,
+      "url": "https://deb.debian.org/debian/pool/main/l/lz4/lz4_1.9.4.orig.tar.gz"
+    },
+    {
+      "sha256": "47ceec5b95f42598f7b9280b03df9659f2ee6852720ec181488e83bd643f0e5f",
+      "size": 8128,
+      "url": "https://deb.debian.org/debian/pool/main/l/lz4/lz4_1.9.4-1.debian.tar.xz"
+    }
+  ],
+  "mesa=22.3.6-1+deb12u2": [
+    {
+      "sha256": "bd1034d3d29ef9e1e638bb5645a0ca31426bc2bcbb60842cbad2adcccffb4a00",
+      "size": 5888,
+      "url": "https://deb.debian.org/debian/pool/main/m/mesa/mesa_22.3.6-1+deb12u2.dsc"
+    },
+    {
+      "sha256": "737cb8e5d380ce1a0ad01fb8b74db7f27303435c353e753d2302e8cf3927bad2",
+      "size": 27497916,
+      "url": "https://deb.debian.org/debian/pool/main/m/mesa/mesa_22.3.6.orig.tar.gz"
+    },
+    {
+      "sha256": "a6045acd53bc400eafcf8b2aba94df5728378df27b6e61154784b00eaec2ec1e",
+      "size": 116941,
+      "url": "https://deb.debian.org/debian/pool/main/m/mesa/mesa_22.3.6-1+deb12u2.diff.gz"
+    }
+  ],
+  "mpg123=1.31.2-1+deb12u1": [
+    {
+      "sha256": "a67b2daf33ecf2d2a720e0cd721ac44828f1edee644abac34d8022819abbbb1a",
+      "size": 2789,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/m/mpg123/mpg123_1.31.2-1+deb12u1.dsc"
+    },
+    {
+      "sha256": "b17f22905e31f43b6b401dfdf6a71ed11bb7d056f68db449d70b9f9ae839c7de",
+      "size": 1093881,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/m/mpg123/mpg123_1.31.2.orig.tar.bz2"
+    },
+    {
+      "sha256": "c5626e0dfba78b7e5766616ad5acc90e6729510ab0d86276a25ee46bef96902a",
+      "size": 833,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/m/mpg123/mpg123_1.31.2.orig.tar.bz2.asc"
+    },
+    {
+      "sha256": "9fc7eeeb4be67525fb7901022955b646832f095499612672ad7c24a1b3303599",
+      "size": 33620,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/m/mpg123/mpg123_1.31.2-1+deb12u1.debian.tar.xz"
+    }
+  ],
+  "ncurses=6.4-4": [
+    {
+      "sha256": "a35710b02a3de6ab8f9da7fa2e3726a609cc26c936ad85b2094ef91aa996fc94",
+      "size": 4110,
+      "url": "https://deb.debian.org/debian/pool/main/n/ncurses/ncurses_6.4-4.dsc"
+    },
+    {
+      "sha256": "6931283d9ac87c5073f30b6290c4c75f21632bb4fc3603ac8100812bed248159",
+      "size": 3612591,
+      "url": "https://deb.debian.org/debian/pool/main/n/ncurses/ncurses_6.4.orig.tar.gz"
+    },
+    {
+      "sha256": "f9096c5311eab61908c142e77e58f503f9228e13d351365b3c331ca5ad5a67db",
+      "size": 729,
+      "url": "https://deb.debian.org/debian/pool/main/n/ncurses/ncurses_6.4.orig.tar.gz.asc"
+    },
+    {
+      "sha256": "97218f48c32e375121d33ebc8a0f53afadb776ddace9003f032970749a33677d",
+      "size": 56556,
+      "url": "https://deb.debian.org/debian/pool/main/n/ncurses/ncurses_6.4-4.debian.tar.xz"
+    }
+  ],
+  "opus=1.3.1-3": [
+    {
+      "sha256": "c373ac82a1afb824819618c12e279ee47b6ac2fa18083b9ef2bb9e8e9e588419",
+      "size": 2295,
+      "url": "https://deb.debian.org/debian/pool/main/o/opus/opus_1.3.1-3.dsc"
+    },
+    {
+      "sha256": "65b58e1e25b2a114157014736a3d9dfeaad8d41be1c8179866f144a2fb44ff9d",
+      "size": 1040054,
+      "url": "https://deb.debian.org/debian/pool/main/o/opus/opus_1.3.1.orig.tar.gz"
+    },
+    {
+      "sha256": "f4a145f0d5b9140106396fc0b0c515b1c3abd59f2aa5fb62b36b69886aa411bc",
+      "size": 108972,
+      "url": "https://deb.debian.org/debian/pool/main/o/opus/opus_1.3.1-3.debian.tar.xz"
+    }
+  ],
+  "proot=5.1.107.106": [
+    {
+      "sha256": "e2c0731f03a8b8812217dd51a08e3cb88586ce96d461d1fd2789050509403cda",
+      "size": 744064,
+      "url": "https://github.com/termux/proot/archive/v5.1.107.106.zip"
+    }
+  ],
+  "pulseaudio=16.1+dfsg1-2": [
+    {
+      "sha256": "70e7efcd7e97333c35873f5db7832bb3430f6016d963f8f7f89ce52d231c3906",
+      "size": 3746,
+      "url": "https://deb.debian.org/debian/pool/main/p/pulseaudio/pulseaudio_16.1+dfsg1-2.dsc"
+    },
+    {
+      "sha256": "e471c61c47b6d95089be52a5122c87161a695b60534a0c8a36fe344310fd3d06",
+      "size": 1437216,
+      "url": "https://deb.debian.org/debian/pool/main/p/pulseaudio/pulseaudio_16.1+dfsg1.orig.tar.xz"
+    },
+    {
+      "sha256": "520b0bc73500c955fa5ce44226a87d0e363fd7c6613c13fd9f36d440e0824c15",
+      "size": 36424,
+      "url": "https://deb.debian.org/debian/pool/main/p/pulseaudio/pulseaudio_16.1+dfsg1-2.debian.tar.xz"
+    }
+  ],
+  "systemd=252.38-1~deb12u1": [
+    {
+      "sha256": "87f5badb0ccf04297e7fbc0854cca3d4b31885fb0fbea69e7079ce813319e4a9",
+      "size": 6618,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/s/systemd/systemd_252.38-1~deb12u1.dsc"
+    },
+    {
+      "sha256": "ca83ebdf477f2bd5ea9ebcd0873719e974c7c135729a5cdeb0c1e73a0d529f18",
+      "size": 12310867,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/s/systemd/systemd_252.38.orig.tar.gz"
+    },
+    {
+      "sha256": "0931da3ceef7a45eca56bce0a08cb36409642da7327d4bd0a3abf69ae7bad6e5",
+      "size": 171312,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/s/systemd/systemd_252.38-1~deb12u1.debian.tar.xz"
+    }
+  ],
+  "vulkan-loader=1.3.239.0-1": [
+    {
+      "sha256": "991b9b9043c2b4b4e8bcb455b42cb01d2a83a7a54355bb8b6037eba1e8cfe08d",
+      "size": 2252,
+      "url": "https://deb.debian.org/debian/pool/main/v/vulkan-loader/vulkan-loader_1.3.239.0-1.dsc"
+    },
+    {
+      "sha256": "90ca97151d774ea3f00129ad32be03cdfa310215651ceec0cd9fc2d0d1804d86",
+      "size": 2422936,
+      "url": "https://deb.debian.org/debian/pool/main/v/vulkan-loader/vulkan-loader_1.3.239.0.orig.tar.xz"
+    },
+    {
+      "sha256": "c38c319e1137549ddea481b811cfb39bca015ddc11876a915ad78c664cb7746e",
+      "size": 8956,
+      "url": "https://deb.debian.org/debian/pool/main/v/vulkan-loader/vulkan-loader_1.3.239.0-1.debian.tar.xz"
+    }
+  ],
+  "wayland=1.21.0-1": [
+    {
+      "sha256": "484b142ddafd984c954cfeb47b2575b51f568f3eb949afc3ba8e08b3a2ddcc7f",
+      "size": 2572,
+      "url": "https://deb.debian.org/debian/pool/main/w/wayland/wayland_1.21.0-1.dsc"
+    },
+    {
+      "sha256": "181b8885f152adef3afb361bb5f23cf466d455de86db123492fb507754b9ef36",
+      "size": 350620,
+      "url": "https://deb.debian.org/debian/pool/main/w/wayland/wayland_1.21.0.orig.tar.gz"
+    },
+    {
+      "sha256": "a7facbdf5c3f2e1ba5c8332bdf6927eb5af848713f7accec11e01985986f8cfa",
+      "size": 12928,
+      "url": "https://deb.debian.org/debian/pool/main/w/wayland/wayland_1.21.0-1.diff.gz"
+    }
+  ],
+  "xz-utils=5.4.1-1+deb12u2": [
+    {
+      "sha256": "bffc9917562b5787661379621bb1f7510bf7271b03d8ce4181cebc84b90d3c35",
+      "size": 2442,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/x/xz-utils/xz-utils_5.4.1-1+deb12u2.dsc"
+    },
+    {
+      "sha256": "5d9827aa1875b21c288f78864bb26d2650b436ea8d2cad364e4921eb6266a5a5",
+      "size": 1485272,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/x/xz-utils/xz-utils_5.4.1.orig.tar.xz"
+    },
+    {
+      "sha256": "7e0b1d1448520ea4f88ec05136a88f07564cc4a1abd6dfcf53c1f822a3e4f64f",
+      "size": 95356,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/x/xz-utils/xz-utils_5.4.1-1+deb12u2.debian.tar.xz"
+    }
+  ],
+  "z3=4.8.12-3.1": [
+    {
+      "sha256": "0e5db5248212a72d3dc3fe99873181161649ff03d89de726bbe6f57604488008",
+      "size": 2663,
+      "url": "https://deb.debian.org/debian/pool/main/z/z3/z3_4.8.12-3.1.dsc"
+    },
+    {
+      "sha256": "e3aaefde68b839299cbc988178529535e66048398f7d083b40c69fe0da55f8b7",
+      "size": 4803435,
+      "url": "https://deb.debian.org/debian/pool/main/z/z3/z3_4.8.12.orig.tar.gz"
+    },
+    {
+      "sha256": "5bb616648de1d82f5563377e1640e59dd653b6beac3b6513358362e5dbd925fb",
+      "size": 10420,
+      "url": "https://deb.debian.org/debian/pool/main/z/z3/z3_4.8.12-3.1.debian.tar.xz"
+    }
+  ],
+  "zlib=1:1.2.13.dfsg-1+deb12u1": [
+    {
+      "sha256": "6c230384154d40549de3514d9eb4456def3dc65e9fe24ff07449f5fa72ac1907",
+      "size": 2878,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/z/zlib/zlib_1.2.13.dfsg-1+deb12u1.dsc"
+    },
+    {
+      "sha256": "71feb7947e3c00ef125f83b79a4e529bde31171e5babe48b391f06758d1ab0a1",
+      "size": 1239825,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/z/zlib/zlib_1.2.13.dfsg.orig.tar.bz2"
+    },
+    {
+      "sha256": "8d7b05728c8c4274e910c2d5a462f8aecf9e97c9445700b28c7e390ee4ccbe25",
+      "size": 17140,
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/z/zlib/zlib_1.2.13.dfsg-1+deb12u1.debian.tar.xz"
+    }
+  ]
+}

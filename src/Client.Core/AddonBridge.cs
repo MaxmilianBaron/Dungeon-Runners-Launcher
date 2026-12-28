@@ -1,0 +1,216 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Net;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace DungeonRunners.Client;
+
+public sealed record AddonAsset(string Name, string Url, int Size, string Sha256);
+public sealed record AddonUpdate(string Version, bool Available);
+
+public static partial class AddonBridge
+{
+    public const string Api = "https://api.github.com/repos/MaxmilianBaron/Dungeon-Runners-Addons/releases/latest";
+    private const string Prefix = "/MaxmilianBaron/Dungeon-Runners-Addons/releases/download/";
+    private const string Repository = "https://github.com/MaxmilianBaron/Dungeon-Runners-Addons";
+    private const int MaximumManifest = 128 * 1024;
+    private const int MaximumArchive = 32 * 1024 * 1024;
+    public static string ManifestName => OperatingSystem.IsMacOS() ? "macOS-package-v2.json" : OperatingSystem.IsLinux() ? "linux-package-v2.json" : "package.json";
+
+    public static Uri ValidateUrl(string url) => PublishedRelease.ValidateDownload(url, Api, Prefix, "addon download");
+
+    public static AddonAsset ReadAsset(byte[] metadata, bool update) => ReadAsset(metadata, update ? "Update.ps1" : "Dungeon-Runners-Addons.zip");
+
+    public static AddonAsset ReadAsset(byte[] metadata, string name)
+    {
+        if (metadata.Length > 1024 * 1024) throw new InvalidDataException("Addon release response is too large.");
+        using var document = JsonDocument.Parse(metadata);
+        var release = document.RootElement;
+        var tag = release.GetProperty("tag_name").GetString() ?? "";
+        if (!TagPattern().IsMatch(tag) || release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean())
+            throw new InvalidDataException("A stable addon release is required.");
+        var package = PublishedRelease.ReadAsset(release, name, "https://github.com" + Prefix + tag + "/" + name, MaximumArchive,
+            "The addon release is incomplete.", "The addon release has no valid download checksum.");
+        return new(name, package.Url, checked((int)package.Size), package.Sha256);
+    }
+
+    internal static bool LegacyUpdater(string path) => path is "Addons/Update.cmd" or "Addons/Runtime/Update.ps1";
+
+    public static async Task<AddonUpdate?> CheckAsync(string root, Downloads downloads, CancellationToken token)
+    {
+        if (!File.Exists(SafeFiles.Under(root, "Addons/Runtime/Addons.dll"))) return null;
+        var selection = AddonCatalog.ReadSelection(root);
+        var bytes = await ReadManifestAsync(downloads, token, true);
+        using var document = JsonDocument.Parse(bytes);
+        var manifest = document.RootElement;
+        var version = manifest.GetProperty("version").GetString() ?? "";
+        if (!Version.TryParse(version, out _)) throw new InvalidDataException("Invalid addon version.");
+        var files = manifest.GetProperty("files");
+        if (files.GetArrayLength() is < 1 or > 512) throw new InvalidDataException("Invalid addon file list.");
+        GraphicsBackend.CacheLoaders(root, manifest);
+        foreach (var file in files.EnumerateArray())
+        {
+            var relative = file.GetProperty("path").GetString() ?? "";
+            var hash = file.GetProperty("sha256").GetString() ?? "";
+            if (!Catalog.IsHash(hash) || relative != "d3d9.dll" && !relative.StartsWith("Addons/", StringComparison.Ordinal)) throw new InvalidDataException("Invalid addon file identity.");
+            var path = SafeFiles.Under(root, relative);
+            if (!AddonCatalog.Includes(relative, selection)) continue;
+            if (LegacyUpdater(relative)) continue;
+            if (!File.Exists(path)) return new(version, true);
+            if (relative.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) continue;
+            if (new FileInfo(path).Length > MaximumArchive || await Catalog.HashAsync(path, token) != hash) return new(version, true);
+        }
+        return new(version, false);
+    }
+
+    internal sealed record Release(byte[] Manifest, byte[]? Metadata, string? PublicDownloadBase)
+    {
+        public async Task<byte[]> ReadArchiveAsync(string name, Downloads downloads, CancellationToken token)
+        {
+            if (Metadata is null)
+                return await downloads.ReadAsync(PublicDownloadBase + name, MaximumArchive, ValidateUrl, token);
+
+            return await ReadVerifiedAssetAsync(Metadata, name, MaximumArchive, downloads, token);
+        }
+    }
+
+    internal static async Task<byte[]> ReadManifestAsync(Downloads downloads, CancellationToken token, bool portable = false)
+        => (await ReadReleaseAsync(portable ? "package.json" : ManifestName, downloads, token)).Manifest;
+
+    internal static async Task<Release> ReadReleaseAsync(string name, Downloads downloads, CancellationToken token)
+    {
+        try { return await ReadPublishedManifestAsync(name, downloads, token); }
+        catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.NotFound)
+        {
+            var metadata = await downloads.ReadAsync(Api, 1024 * 1024, ValidateUrl, token);
+            return new(await ReadVerifiedAssetAsync(metadata, name, MaximumManifest, downloads, token), metadata, null);
+        }
+    }
+
+    private static async Task<byte[]> ReadVerifiedAssetAsync(byte[] metadata, string name, int limit, Downloads downloads, CancellationToken token)
+    {
+        var asset = ReadAsset(metadata, name);
+        var bytes = await downloads.ReadAsync(asset.Url, Math.Min(asset.Size, limit), ValidateUrl, token);
+        VerifyAsset(asset, bytes);
+        return bytes;
+    }
+
+    private static async Task<Release> ReadPublishedManifestAsync(string name, Downloads downloads, CancellationToken token)
+    {
+        var release = await PublishedRelease.ReadAsync(Repository, name, MaximumManifest, downloads, token);
+        using var document = JsonDocument.Parse(release.Bytes);
+        var manifest = document.RootElement;
+        if (!manifest.GetProperty("schema").TryGetInt32(out var schema) || schema != 1 ||
+            manifest.GetProperty("version").GetString() != release.Tag.TrimStart('v', 'V'))
+            throw new InvalidDataException("The addon manifest does not match the public release.");
+        return new(release.Bytes, null, release.BaseUrl);
+    }
+
+    private static void VerifyAsset(AddonAsset asset, byte[] bytes)
+    {
+        if (bytes.Length != asset.Size || Catalog.Hash(bytes) != asset.Sha256)
+            throw new InvalidDataException("Addon download verification failed.");
+    }
+
+    public static void VerifyClient(string root, byte[] manifestBytes)
+    {
+        if (manifestBytes.Length > 128 * 1024) throw new InvalidDataException("Addon manifest is too large.");
+        using var document = JsonDocument.Parse(manifestBytes);
+        var manifest = document.RootElement;
+        if (manifest.TryGetProperty("clientCompatibility", out var profileData))
+        {
+            var profile = profileData.Deserialize<CompatibilityProfile>(Catalog.Json) ?? throw new InvalidDataException("Missing addon compatibility profile.");
+            ClientCompatibility.Require(root, ClientCompatibility.Read(SafeFiles.Under(root, "DungeonRunners.exe")), profile);
+        }
+        else
+        {
+            var hash = ClientCompatibility.Hash(ClientCompatibility.Read(SafeFiles.Under(root, "DungeonRunners.exe")));
+            if (!manifest.GetProperty("clients").EnumerateArray().Any(c => c.GetString() == hash))
+                throw new IOException("This addon release requires an exact client version. Wait for a compatible addon release; your executable was left untouched.");
+        }
+    }
+
+    public static void Extract(byte[] bytes, string stage, string installerScript = "Install.ps1")
+    {
+        if (installerScript is not ("Install.ps1" or "Install.command" or "Install.sh")) throw new InvalidDataException("Unsupported addon installer.");
+        using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+        if (zip.Entries.Count is < 2 or > 512) throw new InvalidDataException("Invalid addon archive.");
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        long total = 0;
+        foreach (var entry in zip.Entries)
+        {
+            if (!seen.Add(entry.FullName) || entry.FullName.EndsWith('/') || entry.Length is < 0 or > MaximumArchive || ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000 || (entry.ExternalAttributes & 0x400) != 0)
+                throw new InvalidDataException("Invalid addon archive entry.");
+            SafeFiles.Under(stage, entry.FullName);
+            total = checked(total + entry.Length);
+            if (total > 64 * 1024 * 1024) throw new InvalidDataException("The addon archive is too large.");
+        }
+        var manifest = installerScript == "Install.command" ? "macOS-package.json" : installerScript == "Install.sh" ? "linux-package.json" : "package.json";
+        if (!seen.Contains(manifest)) throw new InvalidDataException("Missing addon manifest.");
+        if (!seen.Contains(installerScript))
+        {
+            var metadata = zip.GetEntry(manifest) ?? throw new InvalidDataException("Invalid manifest name.");
+            if (metadata.Length > MaximumManifest) throw new InvalidDataException("Oversized addon manifest.");
+            using var stream = metadata.Open();
+            using var document = JsonDocument.Parse(stream);
+            if (!document.RootElement.TryGetProperty("setup", out var format) || format.GetString() != "rust-v1")
+                throw new InvalidDataException("The addon installer is missing.");
+        }
+        foreach (var entry in zip.Entries)
+        {
+            var target = SafeFiles.Under(stage, entry.FullName);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using var input = entry.Open();
+            using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            var buffer = new byte[64 * 1024];
+            long written = 0;
+            int read;
+            while ((read = input.Read(buffer)) != 0)
+            {
+                written += read;
+                if (written > entry.Length) throw new InvalidDataException("Addon extraction size mismatch.");
+                output.Write(buffer, 0, read);
+            }
+            if (written != entry.Length) throw new InvalidDataException("Truncated addon file.");
+        }
+    }
+
+    public static ProcessStartInfo Command(string script, string root, string? offlinePackage = null)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            var unix = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
+            unix.ArgumentList.Add(script);
+            if (offlinePackage is not null)
+                foreach (var arg in new[] { "install", "--package", offlinePackage }) unix.ArgumentList.Add(arg);
+            foreach (var arg in new[] { "--client", root }) unix.ArgumentList.Add(arg);
+            return unix;
+        }
+        var shell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        var start = new ProcessStartInfo(shell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
+        start.Environment["PSModulePath"] = Path.Combine(Path.GetDirectoryName(shell)!, "Modules");
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-ClientDirectory", root }) start.ArgumentList.Add(arg);
+        return start;
+    }
+
+    public static async Task<string> RunAsync(string directory, Downloads downloads, Action<string> gameGuard, Action committing, IProgress<ProgressInfo>? progress, CancellationToken token)
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) throw new PlatformNotSupportedException();
+        var root = SafeFiles.Root(directory);
+        gameGuard(root);
+        if (!File.Exists(SafeFiles.Under(root, "DungeonRunners.exe"))) throw new IOException("Install the game first.");
+        await new AndroidAddons(gameGuard).InstallAsync(root, downloads, progress, token, AddonCatalog.ReadSelection(root), committing);
+        return "Addons installed. Settings and history were preserved.";
+    }
+
+    internal static void RequireArchiveManifest(string stage, string name, byte[] bytes)
+    {
+        var manifest = SafeFiles.Under(stage, name);
+        if (new FileInfo(manifest).Length != bytes.Length || !File.ReadAllBytes(manifest).AsSpan().SequenceEqual(bytes))
+            throw new InvalidDataException("Addon archive manifest does not match the public release.");
+    }
+
+    [GeneratedRegex(@"^V?\d+(\.\d+){1,3}$", RegexOptions.CultureInvariant)]
+    private static partial Regex TagPattern();
+}

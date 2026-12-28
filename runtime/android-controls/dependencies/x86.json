@@ -1,0 +1,1050 @@
+{
+  "wine": {
+    "sha256": "f46320b99957f73310159e9d1735d2484b82cdfe36cc4ee30cc6efbb1e44125e",
+    "paths": {
+      "opt/aardvark/wine/lib/wine/i386-unix/avicap32.so": "opt/aardvark/wine/lib/wine/i386-unix/avicap32.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/bcrypt.so": "opt/aardvark/wine/lib/wine/i386-unix/bcrypt.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/crypt32.so": "opt/aardvark/wine/lib/wine/i386-unix/crypt32.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/ctapi32.so": "opt/aardvark/wine/lib/wine/i386-unix/ctapi32.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/dnsapi.so": "opt/aardvark/wine/lib/wine/i386-unix/dnsapi.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/dwrite.so": "opt/aardvark/wine/lib/wine/i386-unix/dwrite.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/kerberos.so": "opt/aardvark/wine/lib/wine/i386-unix/kerberos.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/localspl.so": "opt/aardvark/wine/lib/wine/i386-unix/localspl.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/mountmgr.so": "opt/aardvark/wine/lib/wine/i386-unix/mountmgr.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/msv1_0.so": "opt/aardvark/wine/lib/wine/i386-unix/msv1_0.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/netapi32.so": "opt/aardvark/wine/lib/wine/i386-unix/netapi32.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/nsiproxy.so": "opt/aardvark/wine/lib/wine/i386-unix/nsiproxy.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/ntdll.so": "opt/aardvark/wine/lib/wine/i386-unix/ntdll.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/odbc32.so": "opt/aardvark/wine/lib/wine/i386-unix/odbc32.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/opengl32.so": "opt/aardvark/wine/lib/wine/i386-unix/opengl32.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/qcap.so": "opt/aardvark/wine/lib/wine/i386-unix/qcap.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/secur32.so": "opt/aardvark/wine/lib/wine/i386-unix/secur32.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/win32u.so": "opt/aardvark/wine/lib/wine/i386-unix/win32u.so",
+      "opt/aardvark/wine/bin/wine": "opt/aardvark/wine/bin/wine",
+      "opt/aardvark/wine/bin/wine-preloader": "opt/aardvark/wine/bin/wine-preloader",
+      "opt/aardvark/wine/lib/wine/i386-unix/winealsa.so": "opt/aardvark/wine/lib/wine/i386-unix/winealsa.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/winebus.so": "opt/aardvark/wine/lib/wine/i386-unix/winebus.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/wineps.so": "opt/aardvark/wine/lib/wine/i386-unix/wineps.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/winepulse.so": "opt/aardvark/wine/lib/wine/i386-unix/winepulse.so",
+      "opt/aardvark/wine/bin/wineserver": "opt/aardvark/wine/bin/wineserver",
+      "opt/aardvark/wine/lib/wine/i386-unix/wineusb.so": "opt/aardvark/wine/lib/wine/i386-unix/wineusb.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/winevulkan.so": "opt/aardvark/wine/lib/wine/i386-unix/winevulkan.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/winex11.so": "opt/aardvark/wine/lib/wine/i386-unix/winex11.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/winspool.so": "opt/aardvark/wine/lib/wine/i386-unix/winspool.so",
+      "opt/aardvark/wine/lib/wine/i386-unix/ws2_32.so": "opt/aardvark/wine/lib/wine/i386-unix/ws2_32.so"
+    }
+  },
+  "packages": {
+    "bash": {
+      "version": "5.2.15-2+b13",
+      "source": "bash",
+      "sourceVersion": "5.2.15-2",
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.15-2+b13_i386.deb",
+      "size": 1525372,
+      "sha256": "025f4331ef8df81aafb8fd3bd730e10be3604a981df11f2850d2250784609c06",
+      "paths": {
+        "bin/bash": "usr/bin/bash"
+      }
+    },
+    "coreutils": {
+      "version": "9.1-1",
+      "source": "coreutils",
+      "sourceVersion": "9.1-1",
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.1-1_i386.deb",
+      "size": 2969684,
+      "sha256": "96a9a385f03210b2b9037d04c9ec1869eb215be791b9083d60856711014017aa",
+      "paths": {
+        "usr/bin/env": "usr/bin/env"
+      }
+    },
+    "libapparmor1": {
+      "version": "3.0.8-3",
+      "source": "apparmor",
+      "sourceVersion": "3.0.8-3",
+      "url": "https://deb.debian.org/debian/pool/main/a/apparmor/libapparmor1_3.0.8-3_i386.deb",
+      "size": 42224,
+      "sha256": "053180d5289b644c6413abcc1f9fea5e0f9dba497aaad772d2d510b39bf48084",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libapparmor.so.1.8.4": "usr/lib/i386-linux-gnu/libapparmor.so.1"
+      }
+    },
+    "libasound2": {
+      "version": "1.2.8-1+b1",
+      "source": "alsa-lib",
+      "sourceVersion": "1.2.8-1",
+      "url": "https://deb.debian.org/debian/pool/main/a/alsa-lib/libasound2_1.2.8-1+b1_i386.deb",
+      "size": 388148,
+      "sha256": "f5257503c01bc56bf089e2f4d75c5d20a9c28fa16fd0a777aa64af8c439f50c8",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libasound.so.2.0.0": "usr/lib/i386-linux-gnu/libasound.so.2"
+      }
+    },
+    "libasyncns0": {
+      "version": "0.8-6+b3",
+      "source": "libasyncns",
+      "sourceVersion": "0.8-6",
+      "url": "https://deb.debian.org/debian/pool/main/liba/libasyncns/libasyncns0_0.8-6+b3_i386.deb",
+      "size": 13420,
+      "sha256": "de353333e0bec51306ee6b12c309693dd2108d25b69e60b70bd1c639c1376cde",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libasyncns.so.0.3.1": "usr/lib/i386-linux-gnu/libasyncns.so.0"
+      }
+    },
+    "libatomic1": {
+      "version": "12.2.0-14+deb12u1",
+      "source": "gcc-12",
+      "sourceVersion": "12.2.0-14+deb12u1",
+      "url": "https://deb.debian.org/debian/pool/main/g/gcc-12/libatomic1_12.2.0-14+deb12u1_i386.deb",
+      "size": 7692,
+      "sha256": "4c9e99e98b0372160ffcb6ee2548ca2a8e007283b08df3395f0eeca0d2288361",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libatomic.so.1.2.0": "usr/lib/i386-linux-gnu/libatomic.so.1"
+      }
+    },
+    "libbrotli1": {
+      "version": "1.0.9-2+deb12u1",
+      "source": "brotli",
+      "sourceVersion": "1.0.9-2+deb12u1",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/b/brotli/libbrotli1_1.0.9-2+deb12u1_i386.deb",
+      "size": 274008,
+      "sha256": "c776b4551da12a8f0f11fe73c443ea6dcbe6818fbe3e25c951161d31c33a11ad",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libbrotlicommon.so.1.0.9": "usr/lib/i386-linux-gnu/libbrotlicommon.so.1",
+        "usr/lib/i386-linux-gnu/libbrotlidec.so.1.0.9": "usr/lib/i386-linux-gnu/libbrotlidec.so.1"
+      }
+    },
+    "libbsd0": {
+      "version": "0.11.7-2",
+      "source": "libbsd",
+      "sourceVersion": "0.11.7-2",
+      "url": "https://deb.debian.org/debian/pool/main/libb/libbsd/libbsd0_0.11.7-2_i386.deb",
+      "size": 120856,
+      "sha256": "527d1696a70421227c3de01a82a3eceaeb9f78a927eac0d8a1b41924199bf48b",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libbsd.so.0.11.7": "usr/lib/i386-linux-gnu/libbsd.so.0"
+      }
+    },
+    "libbz2-1.0": {
+      "version": "1.0.8-5+b1",
+      "source": "bzip2",
+      "sourceVersion": "1.0.8-5",
+      "url": "https://deb.debian.org/debian/pool/main/b/bzip2/libbz2-1.0_1.0.8-5+b1_i386.deb",
+      "size": 47128,
+      "sha256": "275c8f3e8d82f0c58f286e7ec0ca3001380895906be1f1f5b4d929f4469a54a2",
+      "paths": {
+        "lib/i386-linux-gnu/libbz2.so.1.0.4": "usr/lib/i386-linux-gnu/libbz2.so.1.0"
+      }
+    },
+    "libc6": {
+      "version": "2.36-9+deb12u15",
+      "source": "glibc",
+      "sourceVersion": "2.36-9+deb12u15",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/libc6_2.36-9+deb12u15_i386.deb",
+      "size": 2627088,
+      "sha256": "8387195ed5d0458950c8f2d5b0695368b1cdd963343a1b291a29e8c3ac6ba81c",
+      "paths": {
+        "lib/i386-linux-gnu/ld-linux.so.2": "usr/lib/i386-linux-gnu/ld-linux.so.2",
+        "lib/i386-linux-gnu/libc.so.6": "usr/lib/i386-linux-gnu/libc.so.6",
+        "lib/i386-linux-gnu/libdl.so.2": "usr/lib/i386-linux-gnu/libdl.so.2",
+        "lib/i386-linux-gnu/libm.so.6": "usr/lib/i386-linux-gnu/libm.so.6",
+        "lib/i386-linux-gnu/libnss_dns.so.2": "usr/lib/i386-linux-gnu/libnss_dns.so.2",
+        "lib/i386-linux-gnu/libnss_files.so.2": "usr/lib/i386-linux-gnu/libnss_files.so.2",
+        "lib/i386-linux-gnu/libpthread.so.0": "usr/lib/i386-linux-gnu/libpthread.so.0",
+        "lib/i386-linux-gnu/libresolv.so.2": "usr/lib/i386-linux-gnu/libresolv.so.2",
+        "lib/i386-linux-gnu/librt.so.1": "usr/lib/i386-linux-gnu/librt.so.1"
+      }
+    },
+    "libcap2": {
+      "version": "1:2.66-4+deb12u3+b1",
+      "source": "libcap2",
+      "sourceVersion": "1:2.66-4+deb12u3",
+      "url": "https://deb.debian.org/debian/pool/main/libc/libcap2/libcap2_2.66-4+deb12u3+b1_i386.deb",
+      "size": 29056,
+      "sha256": "ec2df8503ee282fa5ca129cb0272bb2b0c05b9969aa8568bca567ab62bca15ad",
+      "paths": {
+        "lib/i386-linux-gnu/libcap.so.2.66": "usr/lib/i386-linux-gnu/libcap.so.2"
+      }
+    },
+    "libdbus-1-3": {
+      "version": "1.14.10-1~deb12u2",
+      "source": "dbus",
+      "sourceVersion": "1.14.10-1~deb12u2",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/d/dbus/libdbus-1-3_1.14.10-1~deb12u2_i386.deb",
+      "size": 215380,
+      "sha256": "2d303d1c0b53ac7fde96840d604586a9f1d0de07cb3beef90e5674d61ff3566a",
+      "paths": {
+        "lib/i386-linux-gnu/libdbus-1.so.3.32.4": "usr/lib/i386-linux-gnu/libdbus-1.so.3"
+      }
+    },
+    "libdrm-amdgpu1": {
+      "version": "2.4.114-1+b1",
+      "source": "libdrm",
+      "sourceVersion": "2.4.114-1",
+      "url": "https://deb.debian.org/debian/pool/main/libd/libdrm/libdrm-amdgpu1_2.4.114-1+b1_i386.deb",
+      "size": 24132,
+      "sha256": "35d99e5ace41b687384110e6c714cd48fa210e16410f290b3559f05319305f1f",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libdrm_amdgpu.so.1.0.0": "usr/lib/i386-linux-gnu/libdrm_amdgpu.so.1"
+      }
+    },
+    "libdrm-intel1": {
+      "version": "2.4.114-1+b1",
+      "source": "libdrm",
+      "sourceVersion": "2.4.114-1",
+      "url": "https://deb.debian.org/debian/pool/main/libd/libdrm/libdrm-intel1_2.4.114-1+b1_i386.deb",
+      "size": 67856,
+      "sha256": "3114962de53247c720044dd78263aabefbcf71edb6e5c3bc0c5d20b6e15043ee",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libdrm_intel.so.1.0.0": "usr/lib/i386-linux-gnu/libdrm_intel.so.1"
+      }
+    },
+    "libdrm-nouveau2": {
+      "version": "2.4.114-1+b1",
+      "source": "libdrm",
+      "sourceVersion": "2.4.114-1",
+      "url": "https://deb.debian.org/debian/pool/main/libd/libdrm/libdrm-nouveau2_2.4.114-1+b1_i386.deb",
+      "size": 20684,
+      "sha256": "b3ed51cf15a315a4771c7030a363fbcd113475b271d5b53fc8b596c3b3e36d39",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libdrm_nouveau.so.2.0.0": "usr/lib/i386-linux-gnu/libdrm_nouveau.so.2"
+      }
+    },
+    "libdrm-radeon1": {
+      "version": "2.4.114-1+b1",
+      "source": "libdrm",
+      "sourceVersion": "2.4.114-1",
+      "url": "https://deb.debian.org/debian/pool/main/libd/libdrm/libdrm-radeon1_2.4.114-1+b1_i386.deb",
+      "size": 22840,
+      "sha256": "2523ac6b4366999aade876acb846af9bcf90bac826e787c938591dda6f34813d",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libdrm_radeon.so.1.0.1": "usr/lib/i386-linux-gnu/libdrm_radeon.so.1"
+      }
+    },
+    "libdrm2": {
+      "version": "2.4.114-1+b1",
+      "source": "libdrm",
+      "sourceVersion": "2.4.114-1",
+      "url": "https://deb.debian.org/debian/pool/main/libd/libdrm/libdrm2_2.4.114-1+b1_i386.deb",
+      "size": 40832,
+      "sha256": "33846903c53e3c1a13ae366437286a9e019917f2f3467648ca510d8af31fb59e",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libdrm.so.2.4.0": "usr/lib/i386-linux-gnu/libdrm.so.2"
+      }
+    },
+    "libedit2": {
+      "version": "3.1-20221030-2",
+      "source": "libedit",
+      "sourceVersion": "3.1-20221030-2",
+      "url": "https://deb.debian.org/debian/pool/main/libe/libedit/libedit2_3.1-20221030-2_i386.deb",
+      "size": 97152,
+      "sha256": "e8b738e18c73a6661601452f9689babbee2f524491a15154cbda606b7857b6f8",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libedit.so.2.0.70": "usr/lib/i386-linux-gnu/libedit.so.2"
+      }
+    },
+    "libegl-mesa0": {
+      "version": "22.3.6-1+deb12u2",
+      "source": "mesa",
+      "sourceVersion": "22.3.6-1+deb12u2",
+      "url": "https://deb.debian.org/debian/pool/main/m/mesa/libegl-mesa0_22.3.6-1+deb12u2_i386.deb",
+      "size": 123636,
+      "sha256": "2527b04b8e188cc36dde9c9d68e5bc1632a894d13f73e37aaaa04f465be6ddef",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libEGL_mesa.so.0.0.0": "usr/lib/i386-linux-gnu/libEGL_mesa.so.0"
+      }
+    },
+    "libegl1": {
+      "version": "1.6.0-1",
+      "source": "libglvnd",
+      "sourceVersion": "1.6.0-1",
+      "url": "https://deb.debian.org/debian/pool/main/libg/libglvnd/libegl1_1.6.0-1_i386.deb",
+      "size": 35624,
+      "sha256": "af5fb2f55029f970ad1225adcd090e9ce4aca043cb8f1cbb4c05a18aac73e50c",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libEGL.so.1.1.0": "usr/lib/i386-linux-gnu/libEGL.so.1"
+      }
+    },
+    "libelf1": {
+      "version": "0.188-2.1",
+      "source": "elfutils",
+      "sourceVersion": "0.188-2.1",
+      "url": "https://deb.debian.org/debian/pool/main/e/elfutils/libelf1_0.188-2.1_i386.deb",
+      "size": 179320,
+      "sha256": "d55c01c10209b1746e6637449357d3feb3de8c8b0102d8286553a07260d718c2",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libelf-0.188.so": "usr/lib/i386-linux-gnu/libelf.so.1"
+      }
+    },
+    "libexpat1": {
+      "version": "2.5.0-1+deb12u5",
+      "source": "expat",
+      "sourceVersion": "2.5.0-1+deb12u5",
+      "url": "https://snapshot.debian.org/file/08f408523d5465ec76800168a5d146a4ed5680ad",
+      "size": 108724,
+      "sha256": "4d9bc59aadad4a94846a84043a9511ea8e56626f93efd4a9c1d07f707652d1d8",
+      "paths": {
+        "lib/i386-linux-gnu/libexpat.so.1.8.10": "usr/lib/i386-linux-gnu/libexpat.so.1"
+      }
+    },
+    "libffi8": {
+      "version": "3.4.4-1",
+      "source": "libffi",
+      "sourceVersion": "3.4.4-1",
+      "url": "https://deb.debian.org/debian/pool/main/libf/libffi/libffi8_3.4.4-1_i386.deb",
+      "size": 21084,
+      "sha256": "21b4d7de1cea73aa8d594106e473c1c6b6f33fd11cb66af5db35f9317f5f9a60",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libffi.so.8.1.2": "usr/lib/i386-linux-gnu/libffi.so.8"
+      }
+    },
+    "libflac12": {
+      "version": "1.4.2+ds-2",
+      "source": "flac",
+      "sourceVersion": "1.4.2+ds-2",
+      "url": "https://deb.debian.org/debian/pool/main/f/flac/libflac12_1.4.2+ds-2_i386.deb",
+      "size": 166732,
+      "sha256": "b321d509ffd07118debf00ed5683a028ce13922842d7c2650598d7c60841fa5b",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libFLAC.so.12.0.0": "usr/lib/i386-linux-gnu/libFLAC.so.12"
+      }
+    },
+    "libfontconfig1": {
+      "version": "2.14.1-4",
+      "source": "fontconfig",
+      "sourceVersion": "2.14.1-4",
+      "url": "https://deb.debian.org/debian/pool/main/f/fontconfig/libfontconfig1_2.14.1-4_i386.deb",
+      "size": 398068,
+      "sha256": "f581ad1f64c1efadd4df10bb09d7e1a036c7df0db3fde325c941a149a829216f",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libfontconfig.so.1.12.0": "usr/lib/i386-linux-gnu/libfontconfig.so.1"
+      }
+    },
+    "libfreetype6": {
+      "version": "2.12.1+dfsg-5+deb12u4",
+      "source": "freetype",
+      "sourceVersion": "2.12.1+dfsg-5+deb12u4",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/f/freetype/libfreetype6_2.12.1+dfsg-5+deb12u4_i386.deb",
+      "size": 409064,
+      "sha256": "5945f490940c8c7dd5054aa58a0fdeac5b362ce0ef648e9cce1d7b68a0914fc7",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libfreetype.so.6.18.3": "usr/lib/i386-linux-gnu/libfreetype.so.6"
+      }
+    },
+    "libgbm1": {
+      "version": "22.3.6-1+deb12u2",
+      "source": "mesa",
+      "sourceVersion": "22.3.6-1+deb12u2",
+      "url": "https://deb.debian.org/debian/pool/main/m/mesa/libgbm1_22.3.6-1+deb12u2_i386.deb",
+      "size": 39352,
+      "sha256": "a4ca6e40599fa957a8c0f46b7bf617ee11b192ae78adc04cd44084e631c72f60",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libgbm.so.1.0.0": "usr/lib/i386-linux-gnu/libgbm.so.1"
+      }
+    },
+    "libgcc-s1": {
+      "version": "12.2.0-14+deb12u1",
+      "source": "gcc-12",
+      "sourceVersion": "12.2.0-14+deb12u1",
+      "url": "https://deb.debian.org/debian/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_i386.deb",
+      "size": 59560,
+      "sha256": "56b95a550b342418f6c4765d5c9b08df2c7167134767e44f1f1bc82ced363ece",
+      "paths": {
+        "lib/i386-linux-gnu/libgcc_s.so.1": "usr/lib/i386-linux-gnu/libgcc_s.so.1"
+      }
+    },
+    "libgcrypt20": {
+      "version": "1.10.1-3+deb12u1",
+      "source": "libgcrypt20",
+      "sourceVersion": "1.10.1-3+deb12u1",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libg/libgcrypt20/libgcrypt20_1.10.1-3+deb12u1_i386.deb",
+      "size": 679268,
+      "sha256": "737d4f16368232608bfa2320fc6a12420062ca43d0b7fce0158d8f49ccd3bc46",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libgcrypt.so.20.4.1": "usr/lib/i386-linux-gnu/libgcrypt.so.20"
+      }
+    },
+    "libgl1": {
+      "version": "1.6.0-1",
+      "source": "libglvnd",
+      "sourceVersion": "1.6.0-1",
+      "url": "https://deb.debian.org/debian/pool/main/libg/libglvnd/libgl1_1.6.0-1_i386.deb",
+      "size": 82112,
+      "sha256": "56127382186908408be0f87fa009ef6e322e0d6079fd84a4e9135de18949d6f6",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libGL.so.1.7.0": "usr/lib/i386-linux-gnu/libGL.so.1"
+      }
+    },
+    "libgl1-mesa-dri": {
+      "version": "22.3.6-1+deb12u2",
+      "source": "mesa",
+      "sourceVersion": "22.3.6-1+deb12u2",
+      "url": "https://deb.debian.org/debian/pool/main/m/mesa/libgl1-mesa-dri_22.3.6-1+deb12u2_i386.deb",
+      "size": 7416536,
+      "sha256": "59274e06de7ba5866e6b07128224b48c128475a7c47cc97f950d65fee17c4927",
+      "paths": {
+        "usr/lib/i386-linux-gnu/dri/crocus_dri.so": "usr/lib/i386-linux-gnu/dri/swrast_dri.so"
+      }
+    },
+    "libglapi-mesa": {
+      "version": "22.3.6-1+deb12u2",
+      "source": "mesa",
+      "sourceVersion": "22.3.6-1+deb12u2",
+      "url": "https://deb.debian.org/debian/pool/main/m/mesa/libglapi-mesa_22.3.6-1+deb12u2_i386.deb",
+      "size": 35724,
+      "sha256": "9d4cb7e86dccdc27220a167708022b1394abb1c4f6587fd919790d4038beeb0c",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libglapi.so.0.0.0": "usr/lib/i386-linux-gnu/libglapi.so.0"
+      }
+    },
+    "libglvnd0": {
+      "version": "1.6.0-1",
+      "source": "libglvnd",
+      "sourceVersion": "1.6.0-1",
+      "url": "https://deb.debian.org/debian/pool/main/libg/libglvnd/libglvnd0_1.6.0-1_i386.deb",
+      "size": 42728,
+      "sha256": "057b79f23b040f7d7fab1b5ec2d7c027c195c827b8a136d14ee2ab8a513aecf9",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libGLdispatch.so.0.0.0": "usr/lib/i386-linux-gnu/libGLdispatch.so.0"
+      }
+    },
+    "libglx-mesa0": {
+      "version": "22.3.6-1+deb12u2",
+      "source": "mesa",
+      "sourceVersion": "22.3.6-1+deb12u2",
+      "url": "https://deb.debian.org/debian/pool/main/m/mesa/libglx-mesa0_22.3.6-1+deb12u2_i386.deb",
+      "size": 155936,
+      "sha256": "fdd94ac99bcf301b9a85662d216abb813020b0ae64176b35c5026446188fb099",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libGLX_mesa.so.0.0.0": "usr/lib/i386-linux-gnu/libGLX_mesa.so.0"
+      }
+    },
+    "libglx0": {
+      "version": "1.6.0-1",
+      "source": "libglvnd",
+      "sourceVersion": "1.6.0-1",
+      "url": "https://deb.debian.org/debian/pool/main/libg/libglvnd/libglx0_1.6.0-1_i386.deb",
+      "size": 36580,
+      "sha256": "3c7df84621b49ce93355183041c58a5540e46e35b799209a1fade10a61dfb114",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libGLX.so.0.0.0": "usr/lib/i386-linux-gnu/libGLX.so.0"
+      }
+    },
+    "libgpg-error0": {
+      "version": "1.46-1",
+      "source": "libgpg-error",
+      "sourceVersion": "1.46-1",
+      "url": "https://deb.debian.org/debian/pool/main/libg/libgpg-error/libgpg-error0_1.46-1_i386.deb",
+      "size": 81736,
+      "sha256": "9e4109555b4971a2466bdda6fdc3ca90d47a1d0c4b8d7f11ad5720d0e0028392",
+      "paths": {
+        "lib/i386-linux-gnu/libgpg-error.so.0.33.1": "usr/lib/i386-linux-gnu/libgpg-error.so.0"
+      }
+    },
+    "libicu72": {
+      "version": "72.1-3+deb12u1",
+      "source": "icu",
+      "sourceVersion": "72.1-3+deb12u1",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/i/icu/libicu72_72.1-3+deb12u1_i386.deb",
+      "size": 9541508,
+      "sha256": "4c64bdd09608dfa525f41f5988f371c32a88eab33da425c83a6d41d5b4c95501",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libicudata.so.72.1": "usr/lib/i386-linux-gnu/libicudata.so.72",
+        "usr/lib/i386-linux-gnu/libicuuc.so.72.1": "usr/lib/i386-linux-gnu/libicuuc.so.72"
+      }
+    },
+    "libllvm15": {
+      "version": "1:15.0.6-4+b1",
+      "source": "llvm-toolchain-15",
+      "sourceVersion": "1:15.0.6-4",
+      "url": "https://deb.debian.org/debian/pool/main/l/llvm-toolchain-15/libllvm15_15.0.6-4+b1_i386.deb",
+      "size": 26486216,
+      "sha256": "b892bb1c7c88498f280524917740174cb8d8fab147f682911c8574a3feebac80",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libLLVM-15.so.1": "usr/lib/i386-linux-gnu/libLLVM-15.so.1"
+      }
+    },
+    "liblz4-1": {
+      "version": "1.9.4-1",
+      "source": "lz4",
+      "sourceVersion": "1.9.4-1",
+      "url": "https://deb.debian.org/debian/pool/main/l/lz4/liblz4-1_1.9.4-1_i386.deb",
+      "size": 65220,
+      "sha256": "6ca34fa9139be02a118dd22b969f34018fc4628b02acd1d21c4621d16057ac6a",
+      "paths": {
+        "usr/lib/i386-linux-gnu/liblz4.so.1.9.4": "usr/lib/i386-linux-gnu/liblz4.so.1"
+      }
+    },
+    "liblzma5": {
+      "version": "5.4.1-1+deb12u2",
+      "source": "xz-utils",
+      "sourceVersion": "5.4.1-1+deb12u2",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/x/xz-utils/liblzma5_5.4.1-1+deb12u2_i386.deb",
+      "size": 215168,
+      "sha256": "833ccfd933fa965977c8d1a1b9a92660a231bab5c691628e4aba3c551f640730",
+      "paths": {
+        "lib/i386-linux-gnu/liblzma.so.5.4.1": "usr/lib/i386-linux-gnu/liblzma.so.5"
+      }
+    },
+    "libmd0": {
+      "version": "1.0.4-2",
+      "source": "libmd",
+      "sourceVersion": "1.0.4-2",
+      "url": "https://deb.debian.org/debian/pool/main/libm/libmd/libmd0_1.0.4-2_i386.deb",
+      "size": 30488,
+      "sha256": "5416c6fcbfb73c21d1e7bf1aeeb3d7efc1d6cf7274c2332ec9d5648d04e5d0ca",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libmd.so.0.0.5": "usr/lib/i386-linux-gnu/libmd.so.0"
+      }
+    },
+    "libmp3lame0": {
+      "version": "3.100-6",
+      "source": "lame",
+      "sourceVersion": "3.100-6",
+      "url": "https://deb.debian.org/debian/pool/main/l/lame/libmp3lame0_3.100-6_i386.deb",
+      "size": 364996,
+      "sha256": "fdc9724815021ee8181e1aac46b52d1498a9d1ffc6dd98bb115b8c1dfe2ec1a3",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libmp3lame.so.0.0.0": "usr/lib/i386-linux-gnu/libmp3lame.so.0"
+      }
+    },
+    "libmpg123-0": {
+      "version": "1.31.2-1+deb12u1",
+      "source": "mpg123",
+      "sourceVersion": "1.31.2-1+deb12u1",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/m/mpg123/libmpg123-0_1.31.2-1+deb12u1_i386.deb",
+      "size": 149604,
+      "sha256": "7a7c29b2882a05610f89091ceff67773ec79d6558294226c1905b0a833430428",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libmpg123.so.0.47.0": "usr/lib/i386-linux-gnu/libmpg123.so.0"
+      }
+    },
+    "libogg0": {
+      "version": "1.3.5-3",
+      "source": "libogg",
+      "sourceVersion": "1.3.5-3",
+      "url": "https://deb.debian.org/debian/pool/main/libo/libogg/libogg0_1.3.5-3_i386.deb",
+      "size": 24112,
+      "sha256": "2914d7e7a37d8e82339cebc43b0b4f71b561623dceb5ebe12156837e3de86318",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libogg.so.0.8.5": "usr/lib/i386-linux-gnu/libogg.so.0"
+      }
+    },
+    "libopus0": {
+      "version": "1.3.1-3",
+      "source": "opus",
+      "sourceVersion": "1.3.1-3",
+      "url": "https://deb.debian.org/debian/pool/main/o/opus/libopus0_1.3.1-3_i386.deb",
+      "size": 195236,
+      "sha256": "eec578cb2f9e67fdbd08ee21d187f19ae6698494dfc46e71d2f7ba231d561f71",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libopus.so.0.8.0": "usr/lib/i386-linux-gnu/libopus.so.0"
+      }
+    },
+    "libpciaccess0": {
+      "version": "0.17-2",
+      "source": "libpciaccess",
+      "sourceVersion": "0.17-2",
+      "url": "https://deb.debian.org/debian/pool/main/libp/libpciaccess/libpciaccess0_0.17-2_i386.deb",
+      "size": 53412,
+      "sha256": "24b690b1045c2d4403103348abfba74d5d58b5e29da00b798b7bd55d0aa1e28a",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libpciaccess.so.0.11.1": "usr/lib/i386-linux-gnu/libpciaccess.so.0"
+      }
+    },
+    "libpng16-16": {
+      "version": "1.6.39-2+deb12u6",
+      "source": "libpng1.6",
+      "sourceVersion": "1.6.39-2+deb12u6",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libp/libpng1.6/libpng16-16_1.6.39-2+deb12u6_i386.deb",
+      "size": 284920,
+      "sha256": "2e9b486b343f59c06b492807776b0c1ebc8be86fa6063d77cd701f393efe0b04",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libpng16.so.16.39.0": "usr/lib/i386-linux-gnu/libpng16.so.16"
+      }
+    },
+    "libpulse0": {
+      "version": "16.1+dfsg1-2+b1",
+      "source": "pulseaudio",
+      "sourceVersion": "16.1+dfsg1-2",
+      "url": "https://deb.debian.org/debian/pool/main/p/pulseaudio/libpulse0_16.1+dfsg1-2+b1_i386.deb",
+      "size": 274716,
+      "sha256": "fc8cac04e3cd077b70f94eb1fd6cd42b4c5f7aae27cda7bc0c5bcea307537056",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libpulse.so.0.24.2": "usr/lib/i386-linux-gnu/libpulse.so.0",
+        "usr/lib/i386-linux-gnu/pulseaudio/libpulsecommon-16.1.so": "usr/lib/i386-linux-gnu/pulseaudio/libpulsecommon-16.1.so"
+      }
+    },
+    "libsensors5": {
+      "version": "1:3.6.0-7.1",
+      "source": "lm-sensors",
+      "sourceVersion": "1:3.6.0-7.1",
+      "url": "https://deb.debian.org/debian/pool/main/l/lm-sensors/libsensors5_3.6.0-7.1_i386.deb",
+      "size": 35108,
+      "sha256": "fd15c95bacd6dfd3cb389296079a9a9abfd66b60af7aed674fe179db2ada869b",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libsensors.so.5.0.0": "usr/lib/i386-linux-gnu/libsensors.so.5"
+      }
+    },
+    "libsndfile1": {
+      "version": "1.2.0-1+deb12u1",
+      "source": "libsndfile",
+      "sourceVersion": "1.2.0-1+deb12u1",
+      "url": "https://deb.debian.org/debian/pool/main/libs/libsndfile/libsndfile1_1.2.0-1+deb12u1_i386.deb",
+      "size": 219504,
+      "sha256": "6cf51c091b37c866d9a7aa0bb5011c1e93546cff6fc96827aaaf906eedc7fbd5",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libsndfile.so.1.0.35": "usr/lib/i386-linux-gnu/libsndfile.so.1"
+      }
+    },
+    "libstdc++6": {
+      "version": "12.2.0-14+deb12u1",
+      "source": "gcc-12",
+      "sourceVersion": "12.2.0-14+deb12u1",
+      "url": "https://deb.debian.org/debian/pool/main/g/gcc-12/libstdc++6_12.2.0-14+deb12u1_i386.deb",
+      "size": 661256,
+      "sha256": "a262f9ad4e4b4adcb6a2663051e36e6c117159b048ae7ce8d4af215e90de3e5e",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libstdc++.so.6.0.30": "usr/lib/i386-linux-gnu/libstdc++.so.6"
+      }
+    },
+    "libsystemd0": {
+      "version": "252.38-1~deb12u1",
+      "source": "systemd",
+      "sourceVersion": "252.38-1~deb12u1",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/s/systemd/libsystemd0_252.38-1~deb12u1_i386.deb",
+      "size": 353616,
+      "sha256": "8d3e3d324e7bf6a4efa9233246ef6fc74be7d2fa79d7155fa62cea13697c0884",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libsystemd.so.0.35.0": "usr/lib/i386-linux-gnu/libsystemd.so.0"
+      }
+    },
+    "libtinfo6": {
+      "version": "6.4-4",
+      "source": "ncurses",
+      "sourceVersion": "6.4-4",
+      "url": "https://deb.debian.org/debian/pool/main/n/ncurses/libtinfo6_6.4-4_i386.deb",
+      "size": 332836,
+      "sha256": "d6de1d8daeadda8ba57f86d42273919fba9e57f699036b7c51062d91778f4a16",
+      "paths": {
+        "lib/i386-linux-gnu/libtinfo.so.6.4": "usr/lib/i386-linux-gnu/libtinfo.so.6"
+      }
+    },
+    "libudev1": {
+      "version": "252.38-1~deb12u1",
+      "source": "systemd",
+      "sourceVersion": "252.38-1~deb12u1",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/s/systemd/libudev1_252.38-1~deb12u1_i386.deb",
+      "size": 112200,
+      "sha256": "15551768d5ab1e44ce357ada07d415ae1e362d50ac4210b7637b6e112d209489",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libudev.so.1.7.5": "usr/lib/i386-linux-gnu/libudev.so.1"
+      }
+    },
+    "libusb-1.0-0": {
+      "version": "2:1.0.26-1",
+      "source": "libusb-1.0",
+      "sourceVersion": "2:1.0.26-1",
+      "url": "https://deb.debian.org/debian/pool/main/libu/libusb-1.0/libusb-1.0-0_1.0.26-1_i386.deb",
+      "size": 65588,
+      "sha256": "c4e1a66b847160bd3826d5e5e66c86e0b8aafdfe9b29802831068e242080fab5",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libusb-1.0.so.0.3.0": "usr/lib/i386-linux-gnu/libusb-1.0.so.0"
+      }
+    },
+    "libvorbis0a": {
+      "version": "1.3.7-1",
+      "source": "libvorbis",
+      "sourceVersion": "1.3.7-1",
+      "url": "https://deb.debian.org/debian/pool/main/libv/libvorbis/libvorbis0a_1.3.7-1_i386.deb",
+      "size": 91876,
+      "sha256": "56bb3970d0a9fbf07c6d027b8ab8fecd386b47e14bce7fb3e2ac93a0abe7f7d7",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libvorbis.so.0.4.9": "usr/lib/i386-linux-gnu/libvorbis.so.0"
+      }
+    },
+    "libvorbisenc2": {
+      "version": "1.3.7-1",
+      "source": "libvorbis",
+      "sourceVersion": "1.3.7-1",
+      "url": "https://deb.debian.org/debian/pool/main/libv/libvorbis/libvorbisenc2_1.3.7-1_i386.deb",
+      "size": 74636,
+      "sha256": "04de77bb41d5062f135ebebf210f8f558080a4c5b8ba9cc216883c957207fb7e",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libvorbisenc.so.2.0.12": "usr/lib/i386-linux-gnu/libvorbisenc.so.2"
+      }
+    },
+    "libvulkan1": {
+      "version": "1.3.239.0-1",
+      "source": "vulkan-loader",
+      "sourceVersion": "1.3.239.0-1",
+      "url": "https://deb.debian.org/debian/pool/main/v/vulkan-loader/libvulkan1_1.3.239.0-1_i386.deb",
+      "size": 124720,
+      "sha256": "a0b91b40d5e6cd29993a66f0a922d455cebdcf770f43ca14c60916c3bdc18284",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libvulkan.so.1.3.239": "usr/lib/i386-linux-gnu/libvulkan.so.1"
+      }
+    },
+    "libwayland-client0": {
+      "version": "1.21.0-1",
+      "source": "wayland",
+      "sourceVersion": "1.21.0-1",
+      "url": "https://deb.debian.org/debian/pool/main/w/wayland/libwayland-client0_1.21.0-1_i386.deb",
+      "size": 29004,
+      "sha256": "1454b74db0b175bd4ef2b14ca6e66269e5d05e1bafa4fdaa6efa15424872061a",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libwayland-client.so.0.21.0": "usr/lib/i386-linux-gnu/libwayland-client.so.0"
+      }
+    },
+    "libwayland-server0": {
+      "version": "1.21.0-1",
+      "source": "wayland",
+      "sourceVersion": "1.21.0-1",
+      "url": "https://deb.debian.org/debian/pool/main/w/wayland/libwayland-server0_1.21.0-1_i386.deb",
+      "size": 37356,
+      "sha256": "77a4e91792cfd2a48ee764659e28b301147af7968e7169c92477fab529f3ae13",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libwayland-server.so.0.21.0": "usr/lib/i386-linux-gnu/libwayland-server.so.0"
+      }
+    },
+    "libx11-6": {
+      "version": "2:1.8.4-2+deb12u2",
+      "source": "libx11",
+      "sourceVersion": "2:1.8.4-2+deb12u2",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libx11/libx11-6_1.8.4-2+deb12u2_i386.deb",
+      "size": 782456,
+      "sha256": "df42dab90a6f0d064ba0aa9f0857056021b1d0c37c82ac495b83a953a5e52799",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libX11.so.6.4.0": "usr/lib/i386-linux-gnu/libX11.so.6"
+      }
+    },
+    "libx11-xcb1": {
+      "version": "2:1.8.4-2+deb12u2",
+      "source": "libx11",
+      "sourceVersion": "2:1.8.4-2+deb12u2",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libx11/libx11-xcb1_1.8.4-2+deb12u2_i386.deb",
+      "size": 192380,
+      "sha256": "4d96d62f7204767e68d936648c70e717f6d5915b03f74ee159140111dbd0062c",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libX11-xcb.so.1.0.0": "usr/lib/i386-linux-gnu/libX11-xcb.so.1"
+      }
+    },
+    "libxau6": {
+      "version": "1:1.0.9-1",
+      "source": "libxau",
+      "sourceVersion": "1:1.0.9-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxau/libxau6_1.0.9-1_i386.deb",
+      "size": 20004,
+      "sha256": "3003e98e7ecef061ec2f1df1fc106f55b9c051469bc2ab4be743b85851ea7d25",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXau.so.6.0.0": "usr/lib/i386-linux-gnu/libXau.so.6"
+      }
+    },
+    "libxcb-dri2-0": {
+      "version": "1.15-1",
+      "source": "libxcb",
+      "sourceVersion": "1.15-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-dri2-0_1.15-1_i386.deb",
+      "size": 107148,
+      "sha256": "035ee3f61661486fa13927a19120de9ddfb08694781db055b113384c8da05e9d",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxcb-dri2.so.0.0.0": "usr/lib/i386-linux-gnu/libxcb-dri2.so.0"
+      }
+    },
+    "libxcb-dri3-0": {
+      "version": "1.15-1",
+      "source": "libxcb",
+      "sourceVersion": "1.15-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-dri3-0_1.15-1_i386.deb",
+      "size": 107016,
+      "sha256": "2142f830d1d7ab016f79e026a13100f6622e113405402a2e02d9dea0ba381e41",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxcb-dri3.so.0.1.0": "usr/lib/i386-linux-gnu/libxcb-dri3.so.0"
+      }
+    },
+    "libxcb-glx0": {
+      "version": "1.15-1",
+      "source": "libxcb",
+      "sourceVersion": "1.15-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-glx0_1.15-1_i386.deb",
+      "size": 123764,
+      "sha256": "46baab50fae8c6c2c5ce4413c5d81f8710d75cc92e84c43903f83a8039928e51",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxcb-glx.so.0.0.0": "usr/lib/i386-linux-gnu/libxcb-glx.so.0"
+      }
+    },
+    "libxcb-present0": {
+      "version": "1.15-1",
+      "source": "libxcb",
+      "sourceVersion": "1.15-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-present0_1.15-1_i386.deb",
+      "size": 105540,
+      "sha256": "6160f8121510d59d5b1c1fc7d94695954272205b577dbcf82037c936b40f1974",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxcb-present.so.0.0.0": "usr/lib/i386-linux-gnu/libxcb-present.so.0"
+      }
+    },
+    "libxcb-randr0": {
+      "version": "1.15-1",
+      "source": "libxcb",
+      "sourceVersion": "1.15-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-randr0_1.15-1_i386.deb",
+      "size": 118224,
+      "sha256": "d8b9bfb75a1ce0dfa822c06ba62c9db9b995557d8a0f070542690362869ca94a",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxcb-randr.so.0.1.0": "usr/lib/i386-linux-gnu/libxcb-randr.so.0"
+      }
+    },
+    "libxcb-shm0": {
+      "version": "1.15-1",
+      "source": "libxcb",
+      "sourceVersion": "1.15-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-shm0_1.15-1_i386.deb",
+      "size": 105592,
+      "sha256": "c9071375b6e4b672cef68cef9dc6b4fe35fcca1424d1a544a027589aa9dc37b4",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxcb-shm.so.0.0.0": "usr/lib/i386-linux-gnu/libxcb-shm.so.0"
+      }
+    },
+    "libxcb-sync1": {
+      "version": "1.15-1",
+      "source": "libxcb",
+      "sourceVersion": "1.15-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-sync1_1.15-1_i386.deb",
+      "size": 109052,
+      "sha256": "100459b1552d17ed5a32e02d1ef8f6c16814c64a656980155744382fe5b454e9",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxcb-sync.so.1.0.0": "usr/lib/i386-linux-gnu/libxcb-sync.so.1"
+      }
+    },
+    "libxcb-xfixes0": {
+      "version": "1.15-1",
+      "source": "libxcb",
+      "sourceVersion": "1.15-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb-xfixes0_1.15-1_i386.deb",
+      "size": 109832,
+      "sha256": "a2cd10b18bce111a6ebd7a4a1737e35e50cf2c7dd76cd0fed9be5b0f2248063e",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxcb-xfixes.so.0.0.0": "usr/lib/i386-linux-gnu/libxcb-xfixes.so.0"
+      }
+    },
+    "libxcb1": {
+      "version": "1.15-1",
+      "source": "libxcb",
+      "sourceVersion": "1.15-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcb/libxcb1_1.15-1_i386.deb",
+      "size": 148040,
+      "sha256": "58eac13b8d4614a9804b8fbfd8090a4da725ee70ebda435cb807144348d8a216",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxcb.so.1.1.0": "usr/lib/i386-linux-gnu/libxcb.so.1"
+      }
+    },
+    "libxcomposite1": {
+      "version": "1:0.4.5-1",
+      "source": "libxcomposite",
+      "sourceVersion": "1:0.4.5-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcomposite/libxcomposite1_0.4.5-1_i386.deb",
+      "size": 16884,
+      "sha256": "0ee1b09337cd00581f2923170be8d0334f60614edfd2b0754b9aef7e0d087178",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXcomposite.so.1.0.0": "usr/lib/i386-linux-gnu/libXcomposite.so.1"
+      }
+    },
+    "libxcursor1": {
+      "version": "1:1.2.1-1",
+      "source": "libxcursor",
+      "sourceVersion": "1:1.2.1-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxcursor/libxcursor1_1.2.1-1_i386.deb",
+      "size": 42360,
+      "sha256": "6a9b8a2db0884bc2e8335a845433ee7bebace56621d3c65f7134578c455d587c",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXcursor.so.1.0.2": "usr/lib/i386-linux-gnu/libXcursor.so.1"
+      }
+    },
+    "libxdmcp6": {
+      "version": "1:1.1.2-3",
+      "source": "libxdmcp",
+      "sourceVersion": "1:1.1.2-3",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxdmcp/libxdmcp6_1.1.2-3_i386.deb",
+      "size": 26684,
+      "sha256": "186935868181faae5f7956ab250a7a135b28d139d163a575050ad31bbfd56e33",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXdmcp.so.6.0.0": "usr/lib/i386-linux-gnu/libXdmcp.so.6"
+      }
+    },
+    "libxext6": {
+      "version": "2:1.3.4-1+b1",
+      "source": "libxext",
+      "sourceVersion": "2:1.3.4-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxext/libxext6_1.3.4-1+b1_i386.deb",
+      "size": 55260,
+      "sha256": "ebb222c1d9c1fbb98d1663e8f18f7b9fd4747133494cec8c566a86037c5f26cf",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXext.so.6.4.0": "usr/lib/i386-linux-gnu/libXext.so.6"
+      }
+    },
+    "libxfixes3": {
+      "version": "1:6.0.0-2",
+      "source": "libxfixes",
+      "sourceVersion": "1:6.0.0-2",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxfixes/libxfixes3_6.0.0-2_i386.deb",
+      "size": 23044,
+      "sha256": "35539777d881fbff6f93a71571fb065932efa1bf2392cc3a19b33df996352249",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXfixes.so.3.1.0": "usr/lib/i386-linux-gnu/libXfixes.so.3"
+      }
+    },
+    "libxi6": {
+      "version": "2:1.8-1+b1",
+      "source": "libxi",
+      "sourceVersion": "2:1.8-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxi/libxi6_1.8-1+b1_i386.deb",
+      "size": 86184,
+      "sha256": "bd083eb583445cc13138520ce8b0753bed467bf9582eb75a286615a2833c4aa9",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXi.so.6.1.0": "usr/lib/i386-linux-gnu/libXi.so.6"
+      }
+    },
+    "libxinerama1": {
+      "version": "2:1.1.4-3",
+      "source": "libxinerama",
+      "sourceVersion": "2:1.1.4-3",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxinerama/libxinerama1_1.1.4-3_i386.deb",
+      "size": 18056,
+      "sha256": "8640bf38f7c6f948eb88a94ac6192c6b726506fa6e2316b0b061fde3e00d0154",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXinerama.so.1.0.0": "usr/lib/i386-linux-gnu/libXinerama.so.1"
+      }
+    },
+    "libxml2": {
+      "version": "2.9.14+dfsg-1.3~deb12u4",
+      "source": "libxml2",
+      "sourceVersion": "2.9.14+dfsg-1.3~deb12u4",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3~deb12u4_i386.deb",
+      "size": 720852,
+      "sha256": "59779f6b7e2aaa384f7aa661c196f5f358f46e7196130f408b1ebf7b674a3112",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxml2.so.2.9.14": "usr/lib/i386-linux-gnu/libxml2.so.2"
+      }
+    },
+    "libxrandr2": {
+      "version": "2:1.5.2-2+b1",
+      "source": "libxrandr",
+      "sourceVersion": "2:1.5.2-2",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxrandr/libxrandr2_1.5.2-2+b1_i386.deb",
+      "size": 40820,
+      "sha256": "1f619d4db7107c0c6344183e5e0254c6ee8d4da74d7ee46f52cdef327354fd4b",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXrandr.so.2.2.0": "usr/lib/i386-linux-gnu/libXrandr.so.2"
+      }
+    },
+    "libxrender1": {
+      "version": "1:0.9.10-1.1",
+      "source": "libxrender",
+      "sourceVersion": "1:0.9.10-1.1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxrender/libxrender1_0.9.10-1.1_i386.deb",
+      "size": 34116,
+      "sha256": "5368cbe5f3a78f6518e156536676c3acd7d596d45612c23c1c4bd04f1886e6c7",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXrender.so.1.3.0": "usr/lib/i386-linux-gnu/libXrender.so.1"
+      }
+    },
+    "libxshmfence1": {
+      "version": "1.3-1",
+      "source": "libxshmfence",
+      "sourceVersion": "1.3-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxshmfence/libxshmfence1_1.3-1_i386.deb",
+      "size": 8976,
+      "sha256": "828d6a5e40fd9d084770b25ddf37d3e688e0aa7c4e4079913f225d7bb25a33e2",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libxshmfence.so.1.0.0": "usr/lib/i386-linux-gnu/libxshmfence.so.1"
+      }
+    },
+    "libxxf86vm1": {
+      "version": "1:1.1.4-1+b2",
+      "source": "libxxf86vm",
+      "sourceVersion": "1:1.1.4-1",
+      "url": "https://deb.debian.org/debian/pool/main/libx/libxxf86vm/libxxf86vm1_1.1.4-1+b2_i386.deb",
+      "size": 21684,
+      "sha256": "42f33f431d669d23cdb5912e804f6a694200b4ea51fca6ca283c6a5804a0f9dc",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libXxf86vm.so.1.0.0": "usr/lib/i386-linux-gnu/libXxf86vm.so.1"
+      }
+    },
+    "libz3-4": {
+      "version": "4.8.12-3.1",
+      "source": "z3",
+      "sourceVersion": "4.8.12-3.1",
+      "url": "https://deb.debian.org/debian/pool/main/z/z3/libz3-4_4.8.12-3.1_i386.deb",
+      "size": 7853080,
+      "sha256": "e8836fe68ad6165e22b215a18a07305a92ef30b86f4cc544052543033d0e3b0a",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libz3.so.4": "usr/lib/i386-linux-gnu/libz3.so.4"
+      }
+    },
+    "libzstd1": {
+      "version": "1.5.4+dfsg2-5+deb12u1",
+      "source": "libzstd",
+      "sourceVersion": "1.5.4+dfsg2-5+deb12u1",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd1_1.5.4+dfsg2-5+deb12u1_i386.deb",
+      "size": 274476,
+      "sha256": "0192d5f2f894393e115ad351786f54f4e8173d3e06d3f74dada6bceeba6af85f",
+      "paths": {
+        "usr/lib/i386-linux-gnu/libzstd.so.1.5.4": "usr/lib/i386-linux-gnu/libzstd.so.1"
+      }
+    },
+    "t-libandroid-shmem": {
+      "version": "0.7",
+      "source": "libandroid-shmem",
+      "sourceVersion": "0.7",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_i686.deb",
+      "size": 7176,
+      "sha256": "e9ccecee1aeed7dd70ac93bf44a6ba1bf6d4cb9559aabeb086acdc89accb4ba4",
+      "paths": {
+        "data/data/com.termux/files/usr/lib/libandroid-shmem.so": "libandroid-shmem.so"
+      }
+    },
+    "t-libtalloc": {
+      "version": "2.6.0",
+      "source": "libtalloc",
+      "sourceVersion": "2.6.0",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/libt/libtalloc/libtalloc_2.6.0_i686.deb",
+      "size": 34728,
+      "sha256": "2846e31f70e646c58bb9f089522c2675e1f4117afe3114c07f21b27d945285f1",
+      "paths": {
+        "data/data/com.termux/files/usr/lib/libtalloc.so.2.6.0": "libtalloc.so"
+      }
+    },
+    "t-proot": {
+      "version": "5.1.107.106",
+      "source": "proot",
+      "sourceVersion": "5.1.107.106",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/p/proot/proot_5.1.107.106_i686.deb",
+      "size": 130624,
+      "sha256": "83bb512f036b0e8c63cfb48d30573758063f4e3d9e8f9955f65da3b56da244ad",
+      "paths": {
+        "data/data/com.termux/files/usr/bin/proot": "libproot.so",
+        "data/data/com.termux/files/usr/libexec/proot/loader": "libproot-loader.so"
+      }
+    },
+    "zlib1g": {
+      "version": "1:1.2.13.dfsg-1+deb12u1",
+      "source": "zlib",
+      "sourceVersion": "1:1.2.13.dfsg-1+deb12u1",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/z/zlib/zlib1g_1.2.13.dfsg-1+deb12u1_i386.deb",
+      "size": 82848,
+      "sha256": "42b1ef8aedfab9540b6fa61c0e5a0dcc9534808ff250cea2179eaa10317af02c",
+      "paths": {
+        "lib/i386-linux-gnu/libz.so.1.2.13": "usr/lib/i386-linux-gnu/libz.so.1"
+      }
+    },
+    "gcc-12-base": {
+      "url": "https://deb.debian.org/debian/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_i386.deb",
+      "version": "12.2.0-14+deb12u1",
+      "source": "gcc-12",
+      "sourceVersion": "12.2.0-14+deb12u1",
+      "size": 37608,
+      "sha256": "611c6f95b952c021a9cb3e02d8c10d0bdbf20c318be567a95fb79d8a44521844",
+      "paths": {}
+    }
+  }
+}
