@@ -42,6 +42,6 @@ Open the `DEB` installer on Ubuntu, Debian, Mint or Pop!_OS, or the `RPM` instal
 
 <div align="center">
 
-[![Dungeon Runners Community — Discord](https://img.shields.io/badge/Dungeon_Runners_Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/RFpRET5ry)
+[![Dungeon Runners Community — Discord](https://img.shields.io/badge/Dungeon_Runners_Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/hpXWhuS9Yj)
 
 </div>
