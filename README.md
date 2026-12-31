@@ -17,6 +17,10 @@
 
 </div>
 
+https://github.com/user-attachments/assets/143131fe-82ff-4887-9ecc-893c266e0ffd
+
+Turn on sound for the narration and music. [Watch in 1080p with English captions on YouTube](https://youtu.be/F2qsDF4gW3U)
+
 `Install` · `Update` · `Repair` · `Play`. Verified downloads, signed manifests and preserved settings.
 
 Desktop [Addons](https://github.com/MaxmilianBaron/Dungeon-Runners-Addons): `Install` / `Uninstall`; settings in `ESC → Addons`.
