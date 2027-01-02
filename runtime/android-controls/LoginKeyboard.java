@@ -2,12 +2,14 @@ package com.termux.x11;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -27,6 +29,9 @@ import java.util.Arrays;
 final class LoginKeyboard extends FrameLayout {
     private static native int keyAt(int page, int index);
     private static native int editRange(int length, int start, int end, boolean erase);
+    private static native long panelBounds(int width, int height, int maxWidth, int maxHeight);
+    private final Rect game = new Rect();
+    private final LinearLayout body;
     private static volatile String currentName = "";
     private EditText name;
 
@@ -62,7 +67,7 @@ final class LoginKeyboard extends FrameLayout {
     private int count;
 
     static LoginKeyboard open(MainActivity owner, FrameLayout root, boolean password) {
-        LoginKeyboard panel = new LoginKeyboard(owner, password, root.getWidth(), root.getHeight());
+        LoginKeyboard panel = new LoginKeyboard(owner, password);
         root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         if (panel.name == null) panel.requestFocus();
         else {
@@ -72,7 +77,7 @@ final class LoginKeyboard extends FrameLayout {
         return panel;
     }
 
-    private LoginKeyboard(MainActivity activity, boolean secret, int w, int h) {
+    private LoginKeyboard(MainActivity activity, boolean secret) {
         super(activity);
         owner = activity;
         password = secret;
@@ -80,13 +85,12 @@ final class LoginKeyboard extends FrameLayout {
         setFocusableInTouchMode(true);
         setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         setOnClickListener(v -> finishEdit());
-        LinearLayout body = new LinearLayout(owner);
+        body = new LinearLayout(owner);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setBackground(tile(INK, 0xff916634));
-        int gap = dp(3);
+        int gap = dp(2);
         body.setPadding(gap, gap, gap, gap);
-        int height = Math.min(h / 2, dp(232));
-        addView(body, new FrameLayout.LayoutParams(Math.min(w - 2*gap, dp(608)), height, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        addView(body, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
         LinearLayout top = row(body);
         preview = secret ? new Preview() : null;
         if (secret) {
@@ -139,6 +143,32 @@ final class LoginKeyboard extends FrameLayout {
         symbols = page;
         shift.setContentDescription("Shift");
         labels();
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        FrameLayout root = (FrameLayout)getParent();
+        if (root == null || !GameOverlay.gameBounds(owner, root, game)
+                || !game.intersect(0, 0, MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))) {
+            post(this::close);
+        } else {
+            long bounds = panelBounds(game.width(), game.height(), dp(608), dp(232));
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)body.getLayoutParams();
+            params.leftMargin = game.left + (int)(bounds >>> 48);
+            params.topMargin = game.top + (int)(bounds >>> 32 & 65535);
+            params.width = (int)(bounds >>> 16 & 65535);
+            params.height = (int)(bounds & 65535);
+        }
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN &&
+                (event.getX() < body.getLeft() || event.getX() >= body.getRight()
+                || event.getY() < body.getTop() || event.getY() >= body.getBottom())) {
+            finishEdit();
+            return false;
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     private int page() { return punctuation ? 2 : upper ? 1 : 0; }
@@ -255,7 +285,7 @@ final class LoginKeyboard extends FrameLayout {
         v.setIncludeFontPadding(false);
         v.setSingleLine();
         v.setTypeface(Typeface.SERIF);
-        v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, weight == 1 ? 17 : 14);
+        v.setAutoSizeTextTypeUniformWithConfiguration(8, weight == 1 ? 16 : 13, 1, TypedValue.COMPLEX_UNIT_DIP);
         v.setTextColor(weight == 1 ? 0xffffefd3 : GOLD);
         v.setBackground(keys(0xff30241b, 0xff694e32));
         v.setOnClickListener(ignored -> action.run());

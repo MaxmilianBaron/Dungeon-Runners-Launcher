@@ -1,5 +1,43 @@
 use core::ffi::c_void;
 
+// ABI 1. Game viewport in pixels. Four unsigned 16-bit lanes: x, y, width, height.
+// The original login controls end at row 304 and credits start at row 519 of 600.
+#[no_mangle]
+pub extern "system" fn Java_com_termux_x11_LoginKeyboard_panelBounds(
+    _: *mut c_void,
+    _: *mut c_void,
+    w: i32,
+    h: i32,
+    max_width: i32,
+    max_height: i32,
+) -> u64 {
+    if !(1..=32768).contains(&w) || !(1..=32768).contains(&h) || max_width <= 0 || max_height <= 0 {
+        return 0;
+    }
+    let width = (w * 97 / 100).min(max_width);
+    let height = (h * 195 / 600).min(max_height);
+    let left = (w - width) / 2;
+    let top = (h * 823 / 600 - height) / 2;
+    ((left as u64) << 48) | ((top as u64) << 32) | ((width as u64) << 16) | height as u64
+}
+
+#[test]
+fn keyboard_fits_between_login_and_credits() {
+    let p = core::ptr::null_mut();
+    for h in [360, 480, 600, 720, 768, 900, 1080, 1440, 2160] {
+        let w = h * 4 / 3;
+        for limit in [550, 1064, 3000] {
+            let value = Java_com_termux_x11_LoginKeyboard_panelBounds(p, p, w, h, limit, limit / 2);
+            let x = (value >> 48) as i32;
+            let y = ((value >> 32) & 65535) as i32;
+            let width = ((value >> 16) & 65535) as i32;
+            let height = (value & 65535) as i32;
+            assert!(x > 0 && (2 * x + width - w).abs() <= 1 && width <= limit);
+            assert!(y * 600 > 304 * h && (y + height) * 600 < 519 * h);
+        }
+    }
+}
+
 // ABI 1. UTF-16 offsets into the Android username editor. Return a half-open
 // replacement range (start << 16 | end), or -1 for a stale selection.
 #[no_mangle]
