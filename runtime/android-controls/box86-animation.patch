@@ -1,0 +1,1010 @@
+--- a/src/dynarec/dynarec_arm_00.c
++++ b/src/dynarec/dynarec_arm_00.c
+@@ -27,6 +27,496 @@
+ #include "dynarec_arm_functions.h"
+ #include "dynarec_arm_helper.h"
+
++/* Recognize the complete unrolled x87 pattern in one readable page.
++ * The stack and integer registers are unchanged before the trailing RET. */
++static int weighted_matrix_pattern(const unsigned char *p)
++{
++    const unsigned char head[]={0xd9,1,0xd9,0x44,0x24,4,0xdc,0xc9,0xd9,0xc9,0xd8,0,0xd9,0x18};
++    const unsigned char tail[]={0xd8,0x49,60,0xd8,0x40,60,0xd9,0x58,60,0xc3};
++    if(((uintptr_t)p&4095)>4096-178 || memcmp(p,head,sizeof head))return 0;
++    p+=sizeof head;
++    for(unsigned off=4;off<60;off+=4,p+=11){
++        const unsigned char lane[]={0xd9,0x41,off,0xd8,0xc9,0xd8,0x40,off,0xd9,0x58,off};
++        if(memcmp(p,lane,sizeof lane))return 0;
++    }
++    return !memcmp(p,tail,sizeof tail);
++}
++
++extern void weighted_matrix(void*,float*,const float*,unsigned);
++
++#include <sys/prctl.h>
++#include <errno.h>
++static int static_game_return(uintptr_t next) {
++    if(!box86_dynarec_callret || next<0x401010 || next>=0x82aa76)return 0;
++    if(getProtection(next)&(PROT_WRITE|PROT_NEVERPROT))return 0;
++    static int active;
++    int status=__atomic_load_n(&active,__ATOMIC_RELAXED);
++    if(!status){
++        int saved=errno;
++        char name[16]={0};
++        status=(!prctl(PR_GET_NAME,name)&&!strcmp(name,"DungeonRunners."))?1:-1;
++        __atomic_store_n(&active,status,__ATOMIC_RELAXED);
++        errno=saved;
++    }
++    return status==1;
++}
++static uintptr_t effect_pair(uintptr_t next, uintptr_t target){
++switch(next&65535u){
++case 43654:
++if(target==next-961158u+958936u)return next-961158u;
++break;
++case 43732:
++if(target==next-961236u+958857u)return next-961236u;
++break;
++case 49453:
++if(target==next-1032493u+1041842u)return next-1032493u;
++break;
++case 49593:
++if(target==next-1032633u+1004210u)return next-1032633u;
++break;
++case 49676:
++if(target==next-1032716u+1029256u)return next-1032716u;
++break;
++case 49722:
++if(target==next-1032762u+1028968u)return next-1032762u;
++break;
++case 49904:
++if(target==next-1032944u+1000423u)return next-1032944u;
++break;
++case 54039:
++if(target==next-1037079u+999665u)return next-1037079u;
++break;
++case 54109:
++if(target==next-1037149u+1004129u)return next-1037149u;
++break;
++case 54308:
++if(target==next-1037348u+1029256u)return next-1037348u;
++break;
++case 54360:
++if(target==next-1037400u+1028968u)return next-1037400u;
++break;
++case 54413:
++if(target==next-1037453u+1028968u)return next-1037453u;
++break;
++case 54558:
++if(target==next-1037598u+1000423u)return next-1037598u;
++break;
++case 54629:
++if(target==next-1037669u+1032158u)return next-1037669u;
++break;
++case 54643:
++if(target==next-1037683u+1029750u)return next-1037683u;
++break;
++case 54667:
++if(target==next-1037707u+1029677u)return next-1037707u;
++break;
++case 55135:
++if(target==next-1038175u+1032439u)return next-1038175u;
++break;
++case 55163:
++if(target==next-1038203u+1040483u)return next-1038203u;
++break;
++case 55198:
++if(target==next-1038238u+1004434u)return next-1038238u;
++break;
++case 55671:
++if(target==next-1038711u+1000767u)return next-1038711u;
++break;
++case 56214:
++if(target==next-1039254u+999185u)return next-1039254u;
++break;
++case 56250:
++if(target==next-1039290u+1000767u)return next-1039290u;
++break;
++case 57482:
++if(target==next-1040522u+1041842u)return next-1040522u;
++break;
++case 57551:
++if(target==next-1040591u+1037047u)return next-1040591u;
++break;
++case 57791:
++if(target==next-1040831u+1032439u)return next-1040831u;
++break;
++case 57855:
++if(target==next-1040895u+1041842u)return next-1040895u;
++break;
++case 57899:
++if(target==next-1040939u+1037624u)return next-1040939u;
++break;
++case 59107:
++if(target==next-1042147u+1032439u)return next-1042147u;
++break;
++case 59165:
++if(target==next-1042205u+1037624u)return next-1042205u;
++break;
++case 59189:
++if(target==next-1042229u+1040483u)return next-1042229u;
++break;
++case 4698:
++if(target==next-1053274u+1053049u)return next-1053274u;
++break;
++case 5850:
++if(target==next-1054426u+1054192u)return next-1054426u;
++break;
++case 9471:
++if(target==next-1058047u+1045200u)return next-1058047u;
++break;
++case 9510:
++if(target==next-1058086u+1045200u)return next-1058086u;
++break;
++case 11239:
++if(target==next-1059815u+1059683u)return next-1059815u;
++break;
++case 12020:
++if(target==next-1060596u+1059683u)return next-1060596u;
++break;
++case 13584:
++if(target==next-1062160u+1062045u)return next-1062160u;
++break;
++case 13697:
++if(target==next-1062273u+1031351u)return next-1062273u;
++break;
++case 13760:
++if(target==next-1062336u+1031520u)return next-1062336u;
++break;
++case 15412:
++if(target==next-1063988u+1053049u)return next-1063988u;
++break;
++case 16447:
++if(target==next-1065023u+1054192u)return next-1065023u;
++break;
++case 17270:
++if(target==next-1065846u+1055137u)return next-1065846u;
++break;
++case 18199:
++if(target==next-1066775u+1056176u)return next-1066775u;
++break;
++case 18836:
++if(target==next-1067412u+1057019u)return next-1067412u;
++break;
++case 19146:
++if(target==next-1067722u+1057317u)return next-1067722u;
++break;
++case 19456:
++if(target==next-1068032u+1057487u)return next-1068032u;
++break;
++case 19766:
++if(target==next-1068342u+1057785u)return next-1068342u;
++break;
++case 20194:
++if(target==next-1068770u+1068545u)return next-1068770u;
++break;
++case 21813:
++if(target==next-1070389u+1065597u)return next-1070389u;
++break;
++case 21849:
++if(target==next-1070425u+1066523u)return next-1070425u;
++break;
++case 21920:
++if(target==next-1070496u+959023u)return next-1070496u;
++break;
++case 23708:
++if(target==next-1072284u+1041842u)return next-1072284u;
++break;
++case 23754:
++if(target==next-1072330u+1092741u)return next-1072330u;
++break;
++case 23764:
++if(target==next-1072340u+1050237u)return next-1072340u;
++break;
++case 23794:
++if(target==next-1072370u+1057944u)return next-1072370u;
++break;
++case 24923:
++if(target==next-1073499u+1041842u)return next-1073499u;
++break;
++case 24986:
++if(target==next-1073562u+1094114u)return next-1073562u;
++break;
++case 25055:
++if(target==next-1073631u+1031351u)return next-1073631u;
++break;
++case 25089:
++if(target==next-1073665u+1057944u)return next-1073665u;
++break;
++case 29511:
++if(target==next-1078087u+1062045u)return next-1078087u;
++break;
++case 29607:
++if(target==next-1078183u+1031351u)return next-1078183u;
++break;
++case 29667:
++if(target==next-1078243u+1031520u)return next-1078243u;
++break;
++case 30359:
++if(target==next-1078935u+1067305u)return next-1078935u;
++break;
++case 30463:
++if(target==next-1079039u+1067615u)return next-1079039u;
++break;
++case 30733:
++if(target==next-1079309u+1067925u)return next-1079309u;
++break;
++case 30837:
++if(target==next-1079413u+1068235u)return next-1079413u;
++break;
++case 31117:
++if(target==next-1079693u+1068545u)return next-1079693u;
++break;
++case 31967:
++if(target==next-1080543u+1078696u)return next-1080543u;
++break;
++case 31998:
++if(target==next-1080574u+1079070u)return next-1080574u;
++break;
++case 32491:
++if(target==next-1081067u+1069768u)return next-1081067u;
++break;
++case 32503:
++if(target==next-1081079u+1058891u)return next-1081079u;
++break;
++case 33649:
++if(target==next-1082225u+1041842u)return next-1082225u;
++break;
++case 33695:
++if(target==next-1082271u+1094304u)return next-1082271u;
++break;
++case 33743:
++if(target==next-1082319u+1077941u)return next-1082319u;
++break;
++case 33777:
++if(target==next-1082353u+1057944u)return next-1082353u;
++break;
++case 34027:
++if(target==next-1082603u+1045754u)return next-1082603u;
++break;
++case 34046:
++if(target==next-1082622u+1080981u)return next-1082622u;
++break;
++case 34285:
++if(target==next-1082861u+1083878u)return next-1082861u;
++break;
++case 34316:
++if(target==next-1082892u+1070152u)return next-1082892u;
++break;
++case 34660:
++if(target==next-1083236u+1079444u)return next-1083236u;
++break;
++case 34818:
++if(target==next-1083394u+1063740u)return next-1083394u;
++break;
++case 34956:
++if(target==next-1083532u+1064775u)return next-1083532u;
++break;
++case 35040:
++if(target==next-1083616u+1082464u)return next-1083616u;
++break;
++case 35096:
++if(target==next-1083672u+1078696u)return next-1083672u;
++break;
++case 35119:
++if(target==next-1083695u+1079070u)return next-1083695u;
++break;
++case 35141:
++if(target==next-1083717u+1052832u)return next-1083717u;
++break;
++case 35148:
++if(target==next-1083724u+1052832u)return next-1083724u;
++break;
++case 35192:
++if(target==next-1083768u+1082759u)return next-1083768u;
++break;
++case 35227:
++if(target==next-1083803u+1083878u)return next-1083803u;
++break;
++case 35267:
++if(target==next-1083843u+1083878u)return next-1083843u;
++break;
++case 35396:
++if(target==next-1083972u+1045754u)return next-1083972u;
++break;
++case 35691:
++if(target==next-1084267u+1080981u)return next-1084267u;
++break;
++case 35963:
++if(target==next-1084539u+1069768u)return next-1084539u;
++break;
++case 35994:
++if(target==next-1084570u+1058891u)return next-1084570u;
++break;
++case 36015:
++if(target==next-1084591u+1060435u)return next-1084591u;
++break;
++case 36144:
++if(target==next-1084720u+1063740u)return next-1084720u;
++break;
++case 36184:
++if(target==next-1084760u+1064775u)return next-1084760u;
++break;
++case 36224:
++if(target==next-1084800u+1079444u)return next-1084800u;
++break;
++case 36270:
++if(target==next-1084846u+1070152u)return next-1084846u;
++break;
++case 36305:
++if(target==next-1084881u+1069768u)return next-1084881u;
++break;
++case 36422:
++if(target==next-1084998u+1080981u)return next-1084998u;
++break;
++case 38805:
++if(target==next-1087381u+1082464u)return next-1087381u;
++break;
++case 38942:
++if(target==next-1087518u+1063740u)return next-1087518u;
++break;
++case 39021:
++if(target==next-1087597u+1064775u)return next-1087597u;
++break;
++case 39142:
++if(target==next-1087718u+1079444u)return next-1087718u;
++break;
++case 39416:
++if(target==next-1087992u+1087300u)return next-1087992u;
++break;
++case 39432:
++if(target==next-1088008u+1083878u)return next-1088008u;
++break;
++case 39690:
++if(target==next-1088266u+1045471u)return next-1088266u;
++break;
++case 39714:
++if(target==next-1088290u+1045471u)return next-1088290u;
++break;
++case 39890:
++if(target==next-1088466u+1083628u)return next-1088466u;
++break;
++case 42089:
++if(target==next-1090665u+1090527u)return next-1090665u;
++break;
++case 42635:
++if(target==next-1091211u+1090527u)return next-1091211u;
++break;
++case 42691:
++if(target==next-1091267u+1090444u)return next-1091267u;
++break;
++case 44297:
++if(target==next-1092873u+1026227u)return next-1092873u;
++break;
++case 45713:
++if(target==next-1094289u+1026227u)return next-1094289u;
++break;
++case 45886:
++if(target==next-1094462u+1091183u)return next-1094462u;
++break;
++case 45992:
++if(target==next-1094568u+1091183u)return next-1094568u;
++break;
++case 46075:
++if(target==next-1094651u+1090444u)return next-1094651u;
++break;
++case 46088:
++if(target==next-1094664u+1026227u)return next-1094664u;
++break;
++}return 0;}
++/* Restrict native continuations to verified direct calls in the
++ * effect library. Wine relocates PE images at 64 KiB boundaries. */
++#include <stdint.h>
++#include <string.h>
++#include <stdio.h>
++#include <unistd.h>
++#include <errno.h>
++#include <sys/prctl.h>
++
++static int effect_mapping(uintptr_t base) {
++    FILE *maps=fopen("/proc/self/maps","r");
++    if(!maps)return 0;
++    char line[1024];
++    unsigned lo,hi;
++    int ok=0;
++    while(fgets(line,sizeof line,maps)){
++        if(sscanf(line,"%x-%x",&lo,&hi)!=2||lo!=base||hi!=base+4096)continue;
++        const char *name=strrchr(line,'/');
++        if(!name||strcmp(name,"/d3dx9_31.dll\n")||!strstr(line," r--p 00000000 "))break;
++        if(!fgets(line,sizeof line,maps)||sscanf(line,"%x-%x",&lo,&hi)!=2||
++           lo!=base+4096||hi!=base+0x224000||!strstr(line," r--p "))break;
++        FILE *module=fopen("/root/game/d3dx9_31.dll","rb");
++        if(!module)break;
++        unsigned char h[320];
++        size_t bytes=fread(h,1,sizeof h,module);
++        fclose(module);
++        if(bytes!=sizeof h)break;
++        ok=!memcmp(h,"MZ",2)&&!memcmp(h+0xe0,"PE\0\0",4)&&
++           !memcmp(h+0xe8,"\xf1\x48\x1c\x45",4)&&!memcmp(h+0x138,"\x20\x3b\x25\x00",4);
++        break;
++    }
++    fclose(maps);
++    return ok;
++}
++
++static int effect_image(uintptr_t next, uintptr_t base){
++    if(!base)return 0;
++    unsigned prot=getProtection(next);
++    if(!(prot&PROT_READ)||(prot&(PROT_WRITE|PROT_NEVERPROT)))return 0;
++    static uintptr_t accepted;
++    uintptr_t prior=__atomic_load_n(&accepted,__ATOMIC_ACQUIRE);
++    if(prior)return prior==base;
++    int saved=errno;
++    char name[16]={0};
++    if(prctl(PR_GET_NAME,name)||strcmp(name,"DungeonRunners.")){errno=saved;return 0;}
++    int valid=effect_mapping(base);
++    if(valid){
++        __atomic_store_n(&accepted,base,__ATOMIC_RELEASE);
++    }else __atomic_store_n(&accepted,UINTPTR_MAX,__ATOMIC_RELEASE);
++    errno=saved;
++    return valid;
++}
++
++static int effect_return(uintptr_t next, uintptr_t target){
++    if(!box86_dynarec_callret || next<0x01000000 || next>=0x04000000 || !target)return 0;
++    return effect_image(next,effect_pair(next,target));
++}
++
++
++static int known_loop(const unsigned char *p, unsigned length, unsigned expected) {
++    unsigned h=2166136261u;
++    for(unsigned i=0;i<length;i++) h=(h^p[i])*16777619u;
++    return h==expected;
++}
++/* Replace the exact unsigned byte comparison in String::equals.
++ * Never fetch beyond the first difference or terminator.
++ * The guest tail at 40adb1 sets EAX and arithmetic flags from ECX. */
++#define EMIT_STRING_COMPARE() do { \
++    LDRB_IMM9(x1, xEAX, 0); \
++    LDRB_IMM9(x2, xECX, 0); \
++    ADD_IMM8(xEAX, xEAX, 1); \
++    ADD_IMM8(xECX, xECX, 1); \
++    SUBS_REG_LSL_IMM5(x3, x1, x2, 0); \
++    Bcond(cNE, 4); /* mismatch: skip test and back edge */ \
++    TSTS_REG_LSL_IMM5(x1, x1, 0); \
++    Bcond(cNE, -36); /* next byte */ \
++    BFI(xEDX, x1, 0, 8); \
++    MOV_REG_ASR_IMM5(xECX, x3, 31); \
++    ORR_IMM8_COND(cNE, xECX, xECX, 1, 0); \
++} while(0)
++
++extern void effect_floats(void*,float*,const double*,unsigned);
++extern uint64_t effect_block(void*,const unsigned*,const double*,unsigned);
++extern void animation_lerp(void*,float*,const float*,unsigned);
++extern unsigned rotation_lerp(void*,float**,const float*,unsigned);
++
++#include <errno.h>
++extern unsigned sphere_planes(void*,const float*,const float*);
++extern unsigned box_planes(void*,const float*,const float*,unsigned*);
++extern void skin_stream(void*, const unsigned*, unsigned*, float*);
++extern void skin_group(void*, const unsigned*, unsigned*, float*);
++extern int uniform_frame(void*,void*,unsigned);
++extern unsigned loop_floor(void*,const void*,unsigned);
++extern const void *track16(void*,const void*,int,const float*);
++extern const void *track20(void*,const void*,int,const float*);
++extern double *mobile_expand(void*,const unsigned*,double*,unsigned);
++extern void mobile_prefix(void*,unsigned*,const void*,const void*);
+ int isRetX87Wrapper(wrapper_t fun);
+ void emit_signal(x86emu_t* emu, int sig, void* addr, int code);
+ void emit_div0(x86emu_t* emu, void* addr, int code);
+@@ -583,6 +1073,20 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+         case 0x55:
+         case 0x56:
+         case 0x57:
++
++            if(addr-1==0x64f710 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)(addr-1),260,0xaa399025u)){
++                INST_NAME("Animation rotation");
++                PUSH(xSP, (1<<xEAX) | (1<<xECX));
++                MOV_REG(x1, xSP);
++                MOV_REG(x2, xEDX);
++                LDR_IMM9(x3, xESP, 4);
++                CALL(rotation_lerp, xEDX, 0);
++                ADD_IMM8(xSP, xSP, 8);
++                MOV_REG(xEAX, xECX);
++                addr+=258; /* RET leaves the weight for the caller. */
++                break;
++            }
+             INST_NAME("PUSH reg");
+             gd = xEAX+(opcode&0x07);
+             if(gd==xESP) {
+@@ -655,6 +1159,28 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+             addr = dynarecGS(dyn, addr, ip, ninst, ok, need_epilog);
+             break;
+         case 0x66:
++
++            if(((addr-1)&0xffff)==0x5355 && addr>0x1100000 && addr<0x4000000
++               && !box86_dynarec_x87double && box86_dynarec_fastround
++               && effect_image(addr-1,addr-1-0x105355)
++               && known_loop((const unsigned char*)(addr-1),172,0xed02be0fu)
++               && known_loop((const unsigned char*)(addr-1-0x105355+0x10427d),921,0xcc6bc20bu)){
++                INST_NAME("Effect assignments and remaining count");
++                SETFLAGS(X_ALL, SF_SET_PENDING);
++                STR_IMM9(xECX, xEBP, -16);
++                STR_IMM9(xEDX, xEBP, 12);
++                MOV_REG(x1, xEBP);
++                MOV_REG(x2, xESI);
++                MOV_REG(x3, xEBX);
++                call_c(dyn, ninst, mobile_prefix, x14, -1, 1u<<xFlags, 0);
++                /* EDX stays zero for the exit path. Original JBE handles
++                   empty or complete passes, otherwise resume at frame[3]. */
++                LDRH_IMM8(x1, xESI, 0x4a);
++                LDRH_IMM8(x2, xEBP, 12);
++                emit_cmp16(dyn, ninst, x1, x2, x3, x14);
++                addr+=0x10535f-0x105356;
++                break;
++            }
+             addr = dynarec66(dyn, addr, ip, ninst, ok, need_epilog);
+             break;
+         case 0x67:
+@@ -906,6 +1432,19 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+             break;
+         case 0x81:
+         case 0x83:
++
++            if(((addr-1)&0xffff)==0x294f && addr>0x1100000 && addr<0x4000000
++               && !box86_dynarec_x87double && box86_dynarec_fastround
++               && effect_image(addr-1,addr-1-0x10294f)
++               && known_loop((const unsigned char*)(addr-63),231,0x2feed3e9u)){
++                INST_NAME("Effect constant block");
++                MOV_REG(x1, xEBP);
++                MOV_REG(x2, xECX);
++                MOV_REG(x3, xEBX);
++                CALL(effect_block, -1, 0);
++                addr+=0x1029f3-0x102950; /* Original jump and HRESULT epilogue. */
++                break;
++            }
+             nextop = F8;
+             switch((nextop>>3)&7) {
+                 case 0: //ADD
+@@ -993,6 +1532,30 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+             emit_test8(dyn, ninst, x1, x2, x3, x14);
+             break;
+         case 0x85:
++
++            if(addr-1==6615106 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6615072,95,804406142u)){
++                INST_NAME("Animation key lookup");
++                MOV_REG(x1, xEDI);
++                MOV_REG(x2, xESI);
++                MOV_REG(x3, xEBX);
++                CALL(track20, xEDI, 0);
++                STR_IMM9(xEDI, xESP, 20);
++                addr+=51;
++                break;
++            }
++
++            if(addr-1==6614996 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6614976,90,1397638622u)){
++                INST_NAME("Animation key lookup");
++                MOV_REG(x1, xEDI);
++                MOV_REG(x2, xESI);
++                MOV_REG(x3, xEBX);
++                CALL(track16, xEDI, 0);
++                STR_IMM9(xEDI, xESP, 20);
++                addr+=54;
++                break;
++            }
+             INST_NAME("TEST Ed, Gd");
+             SETFLAGS(X_ALL, SF_SET_PENDING);
+             nextop=F8;
+@@ -1105,6 +1668,13 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+             }
+             break;
+         case 0x8A:
++
++            if(addr-1==0x40ad86 && known_loop((const unsigned char*)(addr-1),50,0x3539dea7u)){
++                INST_NAME("String comparison");
++                EMIT_STRING_COMPARE();
++                addr+=0x40adb1-0x40ad87;
++                break;
++            }
+             INST_NAME("MOV Gb, Eb");
+             nextop = F8;
+             gd = (nextop&0x38)>>3;
+@@ -1129,6 +1699,46 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+             BFI(gb1, ed, gb2*8, 8);
+             break;
+         case 0x8B:
++
++            if(((addr-1)&0xffff)==0x4500 && addr>0x1100000 && addr<0x4000000
++               && !box86_dynarec_x87double && box86_dynarec_fastround
++               && effect_image(addr-1,addr-1-0x104500)
++               && known_loop((const unsigned char*)(addr-1),86,0x42a5a1bdu)){
++                INST_NAME("Effect register expansion");
++                MOV_REG(x1, xEBP);
++                MOV_REG(x2, xEDX);
++                MOV_REG(x3, xEBX);
++                /* This leaf only converts registers. Save flags alongside
++                   the context in the existing aligned stack pair. */
++                call_c(dyn, ninst, mobile_expand, x14, xEDX, 1u<<xFlags, 0);
++                addr+=0x104551-0x104501; /* JMP to SUB, output count and stack restore. */
++                break;
++            }
++
++            if(addr-1==0x6efa6a && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)0x6ef880,894,0x7723eaf4u)){
++                INST_NAME("Skin stream");
++                MOV_REG(x1, xEBX);
++                MOV_REG(x2, xESP);
++                MOV32(x3, 0x935020);
++                CALL(skin_stream, -1, 0);
++                LDR_IMM9(xEDI, xEBX, 48);
++                ADD_IMM8(xESI, xEDI, 20);
++                addr+=0x6efbf5-0x6efa6b; /* Keep final CMP, flags and branch. */
++                break;
++            }
++            if(addr-1==0x6efdaa && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)0x6ef880,1728,0xf5c01a4eu)){
++                INST_NAME("Skin group");
++                MOV_REG(x1, xEDI);
++                MOV_REG(x2, xESP);
++                MOV32(x3, 0x934fd8);
++                CALL(skin_group, -1, 0);
++                MOV_REG(xEDX, xEBX);
++                ADD_IMM8(xESI, xEBX, 20);
++                addr+=0x6eff38-0x6efdab;
++                break;
++            }
+             INST_NAME("MOV Gd, Ed");
+             nextop=F8;
+             GETGD;
+@@ -2158,6 +2768,48 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+             addr = dynarecD8(dyn, addr, ip, ninst, ok, need_epilog);
+             break;
+         case 0xD9:
++
++            if(addr-1==0x6ef920 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && weighted_matrix_pattern((const unsigned char*)(addr-1))){
++                INST_NAME("Weighted matrix");
++                MOV_REG(x1, xEAX);
++                MOV_REG(x2, xECX);
++                LDR_IMM9(x3, xESP, 4);
++                CALL(weighted_matrix, -1, 0);
++                addr+=176; /* Leave the RET to the ordinary decoder. */
++                break;
++            }
++
++            if(addr-1==0x4d9a67 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)0x4d9a10,249,0xaf6257dfu)){
++                INST_NAME("Sphere planes");
++                MOV_REG(x1, xEDI);
++                MOV_REG(x2, xESI);
++                CALL(sphere_planes, xEAX, 0);
++                addr+=0x4d9b07-0x4d9a68;
++                break;
++            }
++            if(addr-1==0x4dd34c && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)0x4dd310,472,0x1450e324u)){
++                INST_NAME("Box planes");
++                MOV_REG(x1, xEDI);
++                MOV_REG(x2, xEBX);
++                LDR_IMM9(x3, xESP, 36);
++                CALL(box_planes, xEAX, 0);
++                addr+=0x4dd4c8-0x4dd34d;
++                break;
++            }
++
++            if(addr-1==0x64f820 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)(addr-1),51,0x307a82ecu)){
++                INST_NAME("Animation translation");
++                MOV_REG(x1, xEAX);
++                MOV_REG(x2, xECX);
++                LDR_IMM9(x3, xESP, 4);
++                CALL(animation_lerp, -1, 0);
++                addr+=47; /* Original RET 4 owns stack cleanup. */
++                break;
++            }
+             addr = dynarecD9(dyn, addr, ip, ninst, ok, need_epilog);
+             break;
+         case 0xDA:
+@@ -2170,6 +2822,23 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+             addr = dynarecDC(dyn, addr, ip, ninst, ok, need_epilog);
+             break;
+         case 0xDD:
++
++            if(((addr-1)&0xffff)==0x299b && addr>0x1100000 && addr<0x4000000
++               && !box86_dynarec_x87double && box86_dynarec_fastround
++               && effect_image(addr-1,addr-1-0x10299b)
++               && known_loop((const unsigned char*)(addr-9),38,0xe0068b13u)){
++                INST_NAME("Effect constant row");
++                LDR_IMM9(x1, xEBP, -4);
++                ADD_REG_LSL_IMM5(x1, x1, xESI, 0);
++                ADD_REG_LSL_IMM5(x2, xECX, xEDX, 0);
++                MOV_REG(x3, xEDI);
++                CALL(effect_floats, -1, 0);
++                ADD_REG_LSL_IMM5(xEDX, xEDX, xEDI, 3);
++                ADD_REG_LSL_IMM5(xESI, xESI, xEDI, 2);
++                MOV32(xEDI, 0);
++                addr+=0x1029b0-0x10299c; /* SUB after the two loads defines flags. */
++                break;
++            }
+             addr = dynarecDD(dyn, addr, ip, ninst, ok, need_epilog);
+             break;
+         case 0xDE:
+@@ -2233,6 +2902,158 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+         #undef GO
+
+         case 0xE8:
++
++            if(addr-1==6605833 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6605833,31,1348418158u)
++               && known_loop((const unsigned char*)0x412190,27,0xf0e621u)
++               && known_loop((const unsigned char*)0x7490b0,256,0xdbb3fecau)){
++                INST_NAME("Uniform animation frame");
++                SETFLAGS(X_ALL, SF_SET_PENDING);
++                MOV_REG(x1, xESP);
++                MOVW(x2, 0);
++                CALL(uniform_frame, xEAX, 0);
++                emit_add32c(dyn, ninst, xESP, 4, x3, x14);
++                MOV_REG(xEDI, xEAX);
++                addr+=30;
++                break;
++            }
++
++            if(addr-1==6606505 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6606505,31,1171374346u)
++               && known_loop((const unsigned char*)0x412190,27,0xf0e621u)
++               && known_loop((const unsigned char*)0x7490b0,256,0xdbb3fecau)){
++                INST_NAME("Uniform animation frame");
++                SETFLAGS(X_ALL, SF_SET_PENDING);
++                MOV_REG(x1, xESP);
++                MOVW(x2, 1);
++                CALL(uniform_frame, xEAX, 0);
++                emit_add32c(dyn, ninst, xESP, 4, x3, x14);
++                MOV_REG(xESI, xEAX);
++                addr+=30;
++                break;
++            }
++
++            if(addr-1==6606852 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6606852,31,2296918830u)
++               && known_loop((const unsigned char*)0x412190,27,0xf0e621u)
++               && known_loop((const unsigned char*)0x7490b0,256,0xdbb3fecau)){
++                INST_NAME("Uniform animation frame");
++                SETFLAGS(X_ALL, SF_SET_PENDING);
++                MOV_REG(x1, xESP);
++                MOVW(x2, 2);
++                CALL(uniform_frame, xEAX, 0);
++                emit_add32c(dyn, ninst, xESP, 4, x3, x14);
++                MOV_REG(xESI, xEAX);
++                addr+=30;
++                break;
++            }
++
++            if(addr-1==6606232 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6606232,31,4180664442u)
++               && known_loop((const unsigned char*)0x412190,27,0xf0e621u)
++               && known_loop((const unsigned char*)0x7490b0,256,0xdbb3fecau)){
++                INST_NAME("Uniform animation frame");
++                SETFLAGS(X_ALL, SF_SET_PENDING);
++                MOV_REG(x1, xESP);
++                MOVW(x2, 3);
++                CALL(uniform_frame, xEAX, 0);
++                emit_add32c(dyn, ninst, xESP, 4, x3, x14);
++                MOV_REG(xEDI, xEAX);
++                addr+=30;
++                break;
++            }
++
++            if(addr-1==6605796 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6605796,35,480363876u)
++               && known_loop((const unsigned char*)0x412190,27,0xf0e621u)
++               && known_loop((const unsigned char*)0x7490b0,256,0xdbb3fecau)){
++                INST_NAME("Looping animation time");
++                SETFLAGS(X_ALL, SF_SET_PENDING);
++                MOV_REG(x1, xESP);
++                MOVW(x2, 36 | (ST_IS_F(0) ? 0 : 256));
++                CALL(loop_floor, xEAX, 0);
++                emit_add32c(dyn, ninst, xESP, 4, x3, x14);
++                int dst;
++                X87_PUSH_OR_FAIL(dst, dyn, ninst, x1, NEON_CACHE_ST_F);
++                if(ST_IS_F(0)) {
++                    VMOVtoV(dst,xEAX);
++                } else {
++                    int tmpf=fpu_get_scratch_single(dyn);
++                    VMOVtoV(tmpf,xEAX);
++                    VCVT_F64_F32(dst,tmpf);
++                }
++                addr+=15;
++                break;
++            }
++
++            if(addr-1==6606195 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6606195,35,3509757096u)
++               && known_loop((const unsigned char*)0x412190,27,0xf0e621u)
++               && known_loop((const unsigned char*)0x7490b0,256,0xdbb3fecau)){
++                INST_NAME("Looping animation time");
++                SETFLAGS(X_ALL, SF_SET_PENDING);
++                MOV_REG(x1, xESP);
++                MOVW(x2, 32 | (ST_IS_F(0) ? 0 : 256));
++                CALL(loop_floor, xEAX, 0);
++                emit_add32c(dyn, ninst, xESP, 4, x3, x14);
++                int dst;
++                X87_PUSH_OR_FAIL(dst, dyn, ninst, x1, NEON_CACHE_ST_F);
++                if(ST_IS_F(0)) {
++                    VMOVtoV(dst,xEAX);
++                } else {
++                    int tmpf=fpu_get_scratch_single(dyn);
++                    VMOVtoV(tmpf,xEAX);
++                    VCVT_F64_F32(dst,tmpf);
++                }
++                addr+=15;
++                break;
++            }
++
++            if(addr-1==6606470 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6606470,33,2119444176u)
++               && known_loop((const unsigned char*)0x412190,27,0xf0e621u)
++               && known_loop((const unsigned char*)0x7490b0,256,0xdbb3fecau)){
++                INST_NAME("Looping animation time");
++                SETFLAGS(X_ALL, SF_SET_PENDING);
++                MOV_REG(x1, xESP);
++                MOVW(x2, 100 | (ST_IS_F(0) ? 0 : 256));
++                CALL(loop_floor, xEAX, 0);
++                emit_add32c(dyn, ninst, xESP, 4, x3, x14);
++                int dst;
++                X87_PUSH_OR_FAIL(dst, dyn, ninst, x1, NEON_CACHE_ST_F);
++                if(ST_IS_F(0)) {
++                    VMOVtoV(dst,xEAX);
++                } else {
++                    int tmpf=fpu_get_scratch_single(dyn);
++                    VMOVtoV(tmpf,xEAX);
++                    VCVT_F64_F32(dst,tmpf);
++                }
++                addr+=15;
++                break;
++            }
++
++            if(addr-1==6606817 && !box86_dynarec_x87double && box86_dynarec_fastround
++               && known_loop((const unsigned char*)6606817,33,2315885009u)
++               && known_loop((const unsigned char*)0x412190,27,0xf0e621u)
++               && known_loop((const unsigned char*)0x7490b0,256,0xdbb3fecau)){
++                INST_NAME("Looping animation time");
++                SETFLAGS(X_ALL, SF_SET_PENDING);
++                MOV_REG(x1, xESP);
++                MOVW(x2, 36 | (ST_IS_F(0) ? 0 : 256));
++                CALL(loop_floor, xEAX, 0);
++                emit_add32c(dyn, ninst, xESP, 4, x3, x14);
++                int dst;
++                X87_PUSH_OR_FAIL(dst, dyn, ninst, x1, NEON_CACHE_ST_F);
++                if(ST_IS_F(0)) {
++                    VMOVtoV(dst,xEAX);
++                } else {
++                    int tmpf=fpu_get_scratch_single(dyn);
++                    VMOVtoV(tmpf,xEAX);
++                    VCVT_F64_F32(dst,tmpf);
++                }
++                addr+=15;
++                break;
++            }
+             INST_NAME("CALL Id");
+             i32 = F32S;
+             u32 = (uintptr_t)getAlternate((void*)(addr+i32));
+@@ -2320,7 +3141,7 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+                         SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags to "dont'care" state
+                     }
+                     // regular call
+-                    /*if(box86_dynarec_callret && box86_dynarec_bigblock>1) {
++                    /*if(static_game_return(addr) && box86_dynarec_bigblock>1) {
+                         BARRIER(BARRIER_FULL);
+                         BARRIER_NEXT(BARRIER_FULL);
+                     } else {
+@@ -2331,7 +3152,7 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+                     MOV32(x2, addr);
+                     fpu_purgecache(dyn, ninst, 1, x1, x3, x14);
+                     PUSH1(x2);
+-                    if(box86_dynarec_callret) {
++                    if(static_game_return(addr) || effect_return(addr,u32)) {
+                         SET_HASCALLRET();
+                         // Push actual return address
+                         if(addr < (dyn->start+dyn->isize)) {
+@@ -2987,7 +3808,7 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+                         SETFLAGS(X_ALL, SF_SET_NODF);    //Hack to put flag in "don't care" state
+                     }
+                     GETEDH(xEIP);
+-                    if(box86_dynarec_callret && box86_dynarec_bigblock>1) {
++                    if(static_game_return(addr) && box86_dynarec_bigblock>1) {
+                         BARRIER(BARRIER_FULL);
+                         BARRIER_NEXT(BARRIER_FULL);
+                     } else {
+@@ -2996,7 +3817,7 @@ uintptr_t dynarec00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+                         *ok = 0;
+                     }
+                     MOV32(x2, addr);
+-                    if(box86_dynarec_callret) {
++                    if(static_game_return(addr)) {
+                         SET_HASCALLRET();
+                         // Push actual return address
+                         if(addr < (dyn->start+dyn->isize)) {
+--- a/src/dynarec/dynarec_arm_64.c
++++ b/src/dynarec/dynarec_arm_64.c
+@@ -373,7 +373,7 @@ uintptr_t dynarecFS(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+                         addr = geted(dyn, addr, ninst, nextop, &ed, x2, &fixedaddress, 0, 0, 0, NULL);
+                         LDR_REG_LSL_IMM5(xEIP, ed, x14, 0);
+                     }
+-                    if(box86_dynarec_callret && box86_dynarec_bigblock>1) {
++                    if(0 && box86_dynarec_bigblock>1) {
+                         BARRIER(BARRIER_FULL);
+                         BARRIER_NEXT(BARRIER_FULL);
+                     } else {
+@@ -382,7 +382,7 @@ uintptr_t dynarecFS(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int ninst,
+                         *ok = 0;
+                     }
+                     MOV32(x2, addr);
+-                    if(box86_dynarec_callret) {
++                    if(0) {
+                         SET_HASCALLRET();
+                         // Push actual return address
+                         if(addr < (dyn->start+dyn->isize)) {
+--- a/src/custommem.c
++++ b/src/custommem.c
+@@ -42,6 +42,13 @@ static size_t jmptbl_allocated = 0, jmptbl_allocated1 = 0;
+ static int                 mmapsize = 0;
+ static uintptr_t           *box86_jmptbl[JMPTABL_SIZE];
+ static uintptr_t           box86_jmptbl_default[1<<JMPTABL_SHIFT];
++extern void dr_table_start(const void*, size_t);
++extern void *dr_table_alloc(void);
++extern int dr_table_release(void*);
++extern void dr_table_end(void);
++static inline void dr_release_table(uintptr_t *p) {
++    if (!dr_table_release(p)) box_free(p);
++}
+ // lock addresses
+ KHASH_SET_INIT_INT(lockaddress)
+ static kh_lockaddress_t    *lockaddress = NULL;
+@@ -674,7 +681,7 @@ void cleanDBFromAddressRange(uintptr_t addr, size_t size, int destroy)
+             uintptr_t* tbl;
+             if(isJmpTableEmpty((tbl=box86_jmptbl[start_addr>>JMPTABL_SHIFT]))) {
+                 if(arm_lock_storeifref(&box86_jmptbl[start_addr>>JMPTABL_SHIFT], box86_jmptbl_default, tbl)==box86_jmptbl_default) {
+-                    box_free(tbl);
++                    dr_release_table(tbl);
+                     #ifdef TRACE_MEMSTAT
+                     jmptbl_allocated -= (1<<JMPTABL_SHIFT)*sizeof(uintptr_t);
+                     #endif
+@@ -688,11 +695,14 @@ void cleanDBFromAddressRange(uintptr_t addr, size_t size, int destroy)
+ static uintptr_t *create_jmptbl(uintptr_t idx0, uintptr_t idx1)
+ {
+     if(box86_jmptbl[idx1] == box86_jmptbl_default) {
+-        uintptr_t* tbl = (uintptr_t*)box_malloc((1<<JMPTABL_SHIFT)*sizeof(uintptr_t));
++        uintptr_t *tbl = dr_table_alloc();
++        if(!tbl) {
++            tbl = (uintptr_t*)box_malloc(sizeof(box86_jmptbl_default));
+         for(int i=0; i<(1<<JMPTABL_SHIFT); ++i)
+             tbl[i] = (uintptr_t)arm_next;
++        }
+         if(arm_lock_storeifref(&box86_jmptbl[idx1], tbl, box86_jmptbl_default)!=tbl)
+-            box_free(tbl);
++            dr_release_table(tbl);
+ #ifdef TRACE_MEMSTAT
+         else {
+             jmptbl_allocated += (1<<JMPTABL_SHIFT)*sizeof(uintptr_t);
+@@ -1172,6 +1182,7 @@ void init_custommem_helper(box86context_t* ctx)
+ #ifdef ARM
+     for(int i=0; i<(1<<JMPTABL_SHIFT); ++i)
+         box86_jmptbl_default[i] = (uintptr_t)arm_next;
++    dr_table_start(box86_jmptbl_default, sizeof(box86_jmptbl_default));
+     for(int i=0; i<JMPTABL_SIZE; ++i)
+         box86_jmptbl[i] = box86_jmptbl_default;
+ #else
+@@ -1232,8 +1243,9 @@ void fini_custommem_helper(box86context_t *ctx)
+         box_free(mmaplist);
+         for (int i=0; i<DYNAMAP_SIZE; ++i)
+             if(box86_jmptbl[i]!=box86_jmptbl_default)
+-                box_free(box86_jmptbl[i]);
++                dr_release_table(box86_jmptbl[i]);
+     }
++    dr_table_end();
+     kh_destroy(lockaddress, lockaddress);
+     lockaddress = NULL;
+ #endif

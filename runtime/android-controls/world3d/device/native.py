@@ -1,6 +1,6 @@
 """NDK build of the Android draw consumer. One output per running process ABI."""
 from pathlib import Path
-import os, subprocess, sys
+import os, subprocess, sys, tempfile
 HERE = Path(__file__).resolve().parent
 TARGET = {'armeabi-v7a':'armv7a-linux-androideabi', 'arm64-v8a':'aarch64-linux-android',
           'x86_64':'x86_64-linux-android', 'x86':'i686-linux-android'}
@@ -24,4 +24,11 @@ def build(out, abi, source=HERE/'Android.cpp',*,extra=()):
         '-shared','-s','-I',HERE,source,*extra,'-lGLESv3','-lEGL','-llog','-lz','-ljnigraphics','-landroid','-o',output],check=True)
     return output
 if __name__=='__main__':
-    for abi in (sys.argv[2:] or TARGET.keys()):print(build(sys.argv[1],abi))
+    with tempfile.TemporaryDirectory() as work:
+        for abi in (sys.argv[2:] or TARGET.keys()):
+            target = 'armv7-linux-androideabi' if abi == 'armeabi-v7a' else TARGET[abi]
+            obj = Path(work) / (abi + '.o')
+            subprocess.run(['rustc', '--edition=2021', '--crate-type=lib', '--emit=obj',
+                            '-Cpanic=abort', '-Copt-level=3', '-Ccodegen-units=1', '--target', target,
+                            HERE.parents[2]/'android-native/movement/pad.rs', '-o', obj], check=True)
+            print(build(sys.argv[1], abi, HERE/'Mobile.cpp', extra=[obj, '-lm']))

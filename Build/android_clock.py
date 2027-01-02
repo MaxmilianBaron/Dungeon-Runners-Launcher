@@ -79,7 +79,8 @@ def install(payload, binary):
 
 
 def configure_sources(source, runtime):
-    subprocess.run(['git', 'apply', '--whitespace=nowarn', runtime / 'box86-guest-memory.patch'],
+    subprocess.run(['git', 'apply', '--whitespace=nowarn', runtime / 'box86-guest-memory.patch',
+                    runtime / 'box86-animation.patch'],
                    cwd=source, check=True, env=dict(os.environ, GIT_CEILING_DIRECTORIES=str(source.parent)))
     # Use the generated wrappers shipped with the pinned release. Rebuilding
     # those files requires host-specific tooling and no signature has changed.
@@ -89,6 +90,13 @@ def configure_sources(source, runtime):
                         ('add_custom_command(\n    OUTPUT "', 'add_custom_target(WRAPPERS')):
         begin = data.index(start, data.index('set(WRAPPER "') if 'command' in start else 0)
         data = data[:begin] + data[data.index(stop, begin):]
+    # The guest calls the ARM kernels directly. Link the object into the
+    # translator, without creating an additional runtime library.
+    subprocess.run(['rustc', '--edition=2021', '--crate-type=lib', '--emit=obj',
+                    '-Cpanic=abort', '-O', '--target', 'armv7-unknown-linux-gnueabihf',
+                    runtime.parent / 'android-native/animation/weighted_matrix.rs',
+                    '-o', source / 'animation.o'], check=True)
+    data += '\ntarget_sources(box86 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/animation.o")\n'
     cmake.write_text(data, encoding='utf-8', newline='\n')
     (source / 'src/git_head.h').write_text('#define GITREV "0.3.8-mobile"\n', encoding='ascii', newline='\n')
 

@@ -20,6 +20,11 @@ def verify_native(archive, entries, abi, elf_class, machine):
         content = archive.read(name)
         if content[:6] != b'\x7fELF' + bytes([elf_class, 1]) or int.from_bytes(content[18:20], 'little') != machine:
             raise ValueError('Wrong Android component architecture: ' + name)
+        if name == prefix + 'libworld3d.so':
+            for symbol in (b'Java_com_termux_x11_GameMovement_sample', b'Java_com_termux_x11_GameMovement_directions',
+                           b'mobile_prepare', b'mobile_scene', b'mobile_residency', b'mobile_step'):
+                if symbol + b'\0' not in content:
+                    raise ValueError(f'Missing native entry {symbol!r} in {name}')
         if elf_class == 2:
             verify_segment_alignment(content, 'Android runtime requires 16 KiB segment alignment: ' + name)
 
