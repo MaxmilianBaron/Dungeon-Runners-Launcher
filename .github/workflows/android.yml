@@ -66,6 +66,11 @@ jobs:
           java -ea -cp "$RUNNER_TEMP" com.termux.x11.AndroidTextureCheck
           javac -cp "$RUNNER_TEMP" -d "$RUNNER_TEMP" runtime/android-controls/{AdaptivePerformance,WinePrefix}.java Build/AndroidPerformanceCheck.java
           java -ea -cp "$RUNNER_TEMP" com.termux.x11.AndroidPerformanceCheck
+      # Termux rotates old builds out of its pool. The builder checks size and SHA-256 on cache hits.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/android-runtime/build/x86/t-*.deb
+          key: termux-i686-${{ hashFiles('runtime/android-controls/dependencies/x86.json') }}
       - run: python3 Build/Build-AndroidRuntime.py --with-x86
       - run: dotnet publish src/Client.Android/Client.Android.csproj -c Release -o artifacts/android-apk -p:AndroidKeyStore=false -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
       - run: python3 Build/Verify-AndroidRuntime.py artifacts/android-apk/com.aardvarkland.dungeonrunners-Signed.apk --require-x86

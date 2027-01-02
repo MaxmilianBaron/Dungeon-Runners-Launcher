@@ -1015,12 +1015,12 @@
       }
     },
     "t-proot": {
-      "version": "5.1.107.106",
+      "version": "5.1.107.107",
       "source": "proot",
-      "sourceVersion": "5.1.107.106",
-      "url": "https://packages.termux.dev/apt/termux-main/pool/main/p/proot/proot_5.1.107.106_i686.deb",
-      "size": 130624,
-      "sha256": "83bb512f036b0e8c63cfb48d30573758063f4e3d9e8f9955f65da3b56da244ad",
+      "sourceVersion": "5.1.107.107",
+      "url": "https://packages.termux.dev/apt/termux-main/pool/main/p/proot/proot_5.1.107.107_i686.deb",
+      "size": 132272,
+      "sha256": "c13aa5126b208ec847c10eb9b7a3d5f14f4462ea0f7fa866845582409ac9a761",
       "paths": {
         "data/data/com.termux/files/usr/bin/proot": "libproot.so",
         "data/data/com.termux/files/usr/libexec/proot/loader": "libproot-loader.so"
