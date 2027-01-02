@@ -3,6 +3,8 @@ package com.termux.x11;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Rect;
+import android.view.PixelCopy;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
@@ -369,7 +371,36 @@ public final class GameControls {
 
     void mouseEvent(int button) { mouse.event(button); }
 
+    private static native boolean loginField(int x, int y);
+    private static native boolean loginButton(int left, int right);
+
     private final class Surface extends View implements GameTouch.Pointer {
+        private int tapGeneration;
+
+        private void showLoginKeyboard(int id) {
+            if (keyboardHeight != 0 || !ready() || id != tapGeneration) return;
+            LorieView view = activity.getLorieView();
+            Rect frame = view.getAvailableRect();
+            int h = Math.min(frame.height(), frame.width() * 3 / 4);
+            if (h < 120 || !view.getHolder().getSurface().isValid()) return;
+            int x = frame.left + (frame.width() - h * 4 / 3) / 2;
+            int y = frame.top + (frame.height() - h) / 2;
+            // Only inspect the Login button. Never copy either input field.
+            Rect button = new Rect(x + 618*h/600, y + 287*h/600,
+                                   x + 704*h/600, y + 298*h/600);
+            Bitmap sample = Bitmap.createBitmap(32, 4, Bitmap.Config.ARGB_8888);
+            try {
+                PixelCopy.request(view, button, sample, status -> {
+                    try {
+                        if (status == PixelCopy.SUCCESS && id == tapGeneration && ready()
+                                && keyboardHeight == 0 && loginButton(sample.getPixel(3,2), sample.getPixel(28,2)))
+                            view.setKeyboardVisible(true);
+                    } catch (LinkageError unavailable) {
+                        // Manual keyboard remains available with a legacy runtime.
+                    } finally { sample.recycle(); }
+                }, handler);
+            } catch (IllegalArgumentException detached) { sample.recycle(); }
+        }
         final GameTouch touch = new GameTouch(this);
         private final int slop;
         private int pointer = -1;
@@ -381,6 +412,7 @@ public final class GameControls {
         private WorldEngine target;
 
         private void cancelTap(){
+            tapGeneration++;
             pending=0; target=null;
             handler.removeCallbacks(commit);
         }
@@ -394,7 +426,19 @@ public final class GameControls {
             int button=pending;
             WorldEngine sampled=target;
             cancelTap();
-            if(result==GameTouch.PointerFrame.READY) mouse.tap(button,sampled);
+            if(result==GameTouch.PointerFrame.READY) {
+                mouse.tap(button,sampled);
+                if (button == 1 && keyboardHeight == 0) {
+                    try {
+                        if (loginField(horizontal(startX), vertical(startY))) {
+                            int id = tapGeneration;
+                            handler.postDelayed(() -> showLoginKeyboard(id), 200);
+                        }
+                    } catch (LinkageError unavailable) {
+                        // The normal click was already delivered.
+                    }
+                }
+            }
         }
 
         Surface() {
