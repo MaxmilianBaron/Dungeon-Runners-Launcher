@@ -296,6 +296,7 @@ public final class GameRuntimeService extends Service {
         startup = new GameStartup(android.os.SystemClock.elapsedRealtime());
         stage = startup.stage();
         GameRuntimeActivity.message(loadingMessage());
+        LoginKeyboard.beginSession(runtime.workingGame());
         if (runtime.world3d != null) runtime.world3d.begin(runtime.workingGame());
         session.begin("play", new File(logFolder(), "session.log"));
         boolean shown = false;

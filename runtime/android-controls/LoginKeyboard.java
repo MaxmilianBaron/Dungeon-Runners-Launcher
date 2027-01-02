@@ -11,13 +11,46 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.EditText;
+import android.text.InputFilter;
+import android.text.InputType;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.Arrays;
 
-/** Login-only Android view. Keystrokes go straight to the focused game field. */
+/** Username edits commit as a replacement. Password input goes directly to the game. */
 final class LoginKeyboard extends FrameLayout {
     private static native int keyAt(int page, int index);
+    private static native int editRange(int length, int start, int end, boolean erase);
+    private static volatile String currentName = "";
+    private EditText name;
+
+    // Called on the runtime worker before each game process, never on a tap.
+    static void beginSession(File game) {
+        currentName = "";
+        File config = new File(game, "config/User.cfg");
+        if (!config.isFile() || config.length() > 1024 * 1024) return;
+        try (BufferedReader reader = Files.newBufferedReader(config.toPath(), StandardCharsets.UTF_8)) {
+            boolean login = false;
+            for (String line; (line = reader.readLine()) != null;) {
+                line = line.trim();
+                if (line.startsWith("[")) login = line.equalsIgnoreCase("[Login]");
+                int split = line.indexOf('=');
+                if (login && split > 0 && line.substring(0,split).trim().equalsIgnoreCase("Username")) {
+                    String value = line.substring(split+1).trim();
+                    if (value.matches("[ -~]{0,128}")) currentName = value;
+                    return;
+                }
+            }
+        } catch (IOException | SecurityException ignored) {
+            // A new installation may not have a saved username yet.
+        }
+    }
     private static final int GOLD = 0xffffcf78, INK = 0xff17110e, SECURE = WindowManager.LayoutParams.FLAG_SECURE;
     private final MainActivity owner;
     private final boolean password;
@@ -31,7 +64,11 @@ final class LoginKeyboard extends FrameLayout {
     static LoginKeyboard open(MainActivity owner, FrameLayout root, boolean password) {
         LoginKeyboard panel = new LoginKeyboard(owner, password, root.getWidth(), root.getHeight());
         root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
-        panel.requestFocus();
+        if (panel.name == null) panel.requestFocus();
+        else {
+            panel.name.requestFocus();
+            panel.name.selectAll();
+        }
         return panel;
     }
 
@@ -42,7 +79,7 @@ final class LoginKeyboard extends FrameLayout {
         setSaveEnabled(false);
         setFocusableInTouchMode(true);
         setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        setOnClickListener(v -> close());
+        setOnClickListener(v -> finishEdit());
         LinearLayout body = new LinearLayout(owner);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setBackground(tile(INK, 0xff916634));
@@ -51,9 +88,9 @@ final class LoginKeyboard extends FrameLayout {
         int height = Math.min(h / 2, dp(232));
         addView(body, new FrameLayout.LayoutParams(Math.min(w - 2*gap, dp(608)), height, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         LinearLayout top = row(body);
-        preview = new Preview();
-        top.addView(preview, cell(7));
+        preview = secret ? new Preview() : null;
         if (secret) {
+            top.addView(preview, cell(7));
             Eye eye = new Eye();
             eye.setContentDescription("Show password");
             eye.setOnClickListener(v -> {
@@ -67,18 +104,36 @@ final class LoginKeyboard extends FrameLayout {
                 preview.invalidate();
             });
             top.addView(eye, cell(1.2f));
+        } else {
+            name = new EditText(owner);
+            name.setSingleLine(true);
+            name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            name.setShowSoftInputOnFocus(false);
+            name.setSaveEnabled(false);
+            name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(128),
+                (s, a, b, d, x, y) -> s.subSequence(a,b).toString().matches("[ -~]*") ? null : ""});
+            name.setBackground(tile(0xff0e0b09, 0xff674929));
+            name.setTextColor(GOLD);
+            name.setHighlightColor(0xff79502a);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            name.setTypeface(Typeface.MONOSPACE);
+            name.setPadding(dp(9),0,dp(9),0);
+            name.setHint("User name");
+            name.setHintTextColor(0xffb49e7c);
+            name.setText(currentName);
+            top.addView(name, cell(7));
         }
         key(top, "Space", 1.6f, () -> type(' '));
-        key(top, "Done", 1.6f, this::close).setBackground(keys(0xff672014, 0xffbe803b));
+        key(top, "Done", 1.6f, this::finishEdit).setBackground(keys(0xff672014, 0xffbe803b));
         LinearLayout line = null;
         TextView caps = null, page = null;
         for (int i = 0; i < letters.length; i++) {
             if (i == 0 || i == 10 || i == 20 || i == 29) line = row(body);
-            if (i == 29) page = key(line, "#+=", 1.5f, () -> { punctuation = !punctuation; labels(); });
+            if (i == 29) caps = key(line, "Shift", 1.5f, () -> { upper = !upper; punctuation = false; labels(); });
             final int index = i;
             letters[i] = key(line, "", 1, () -> type((char)keyAt(page(), index)));
             if (i == 28) key(line, "⌫", 1.5f, this::erase).setContentDescription("Backspace");
-            if (i == 35) caps = key(line, "⇧", 1.5f, () -> { upper = !upper; punctuation = false; labels(); });
+            if (i == 35) page = key(line, "#+=", 1.5f, () -> { punctuation = !punctuation; labels(); });
         }
         shift = caps;
         symbols = page;
@@ -97,17 +152,49 @@ final class LoginKeyboard extends FrameLayout {
 
     private void type(char c) {
         if (count >= typed.length || c < 32 || c > 126) return;
-        owner.getLorieView().sendTextEvent(new byte[]{(byte)c});
-        typed[count++] = c;
-        preview.invalidate();
+        if (name != null) replaceSelection(String.valueOf(c));
+        else {
+            owner.getLorieView().sendTextEvent(new byte[]{(byte)c});
+            typed[count++] = c;
+            preview.invalidate();
+        }
         if (upper && !punctuation) { upper = false; labels(); }
     }
 
     private void erase() {
+        if (name != null) { replaceSelection(""); return; }
         owner.getLorieView().sendKeyEvent(0, KeyEvent.KEYCODE_DEL, true);
         owner.getLorieView().sendKeyEvent(0, KeyEvent.KEYCODE_DEL, false);
         if (count > 0) typed[--count] = 0;
         preview.invalidate();
+    }
+
+    private void replaceSelection(String replacement) {
+        int range = editRange(name.length(), name.getSelectionStart(), name.getSelectionEnd(), replacement.isEmpty());
+        if (range < 0) return;
+        int start = range >>> 16;
+        name.getText().replace(start, range & 65535, replacement);
+        name.setSelection(Math.min(name.length(), start + replacement.length()));
+    }
+
+    private void finishEdit() {
+        if (name != null && isAttachedToWindow() && owner.hasWindowFocus()) {
+            String next = name.getText().toString();
+            LorieView view = owner.getLorieView();
+            if (!next.equals(currentName) && view.connected()) {
+                // The original field can have its caret anywhere after the tap.
+                press(view, KeyEvent.KEYCODE_MOVE_END);
+                for (int i = 0; i < currentName.length(); ++i) press(view, KeyEvent.KEYCODE_DEL);
+                if (!next.isEmpty()) view.sendTextEvent(next.getBytes(StandardCharsets.UTF_8));
+                currentName = next;
+            }
+        }
+        close();
+    }
+
+    private static void press(LorieView view, int code) {
+        view.sendKeyEvent(0, code, true);
+        view.sendKeyEvent(0, code, false);
     }
 
     void close() {
@@ -116,7 +203,7 @@ final class LoginKeyboard extends FrameLayout {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_UP) close();
+            if (event.getAction() == KeyEvent.ACTION_UP) finishEdit();
             return true;
         }
         return super.dispatchKeyEvent(event);
