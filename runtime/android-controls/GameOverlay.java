@@ -178,7 +178,8 @@ final class GameOverlay extends FrameLayout {
             hide();
             return;
         }
-        if (root.indexOfChild(this) != root.getChildCount() - 1) bringToFront();
+        View front = root.getChildAt(root.getChildCount() - 1);
+        if (front != this && !(front instanceof LoginKeyboard)) bringToFront();
         float density = getResources().getDisplayMetrics().density;
         int mode = (typing ? 1 : 0) | (pads ? 2 : 0) | (tools ? 4 : 0) | (skills ? 8 : 0) | (classic ? 16 : 0);
         if (mode == lastMode && density == lastDensity && safe.equals(lastSafe) && game.equals(lastGame)) return;

@@ -35,7 +35,7 @@ def prepare(source, game, native_apk):
         'GamePad.java', 'GameRequirements.java', 'GameRuntimeActivity.java', 'GameRuntimeService.java',
         'GameStartup.java', 'GameTile.java', 'GameTouch.java', 'GraphicsChoice.java',
         'GraphicsQueue.java', 'GraphicsRecovery.java', 'LauncherArtwork.java', 'LowMemoryTextures.java',
-        'MobilePackage.java',
+        'LoginKeyboard.java', 'MobilePackage.java',
         'NativeRuntime.java', 'RuntimeCheckCache.java', 'RuntimeDiagnostics.java', 'RuntimeProcesses.java',
         'RuntimeFiles.java', 'RuntimeProfile.java', 'RuntimeReportActivity.java', 'RuntimeReportProvider.java',
         'RuntimeReportStore.java',

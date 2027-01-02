@@ -23,6 +23,7 @@ def verify_native(archive, entries, abi, elf_class, machine):
         if name == prefix + 'libworld3d.so':
             for symbol in (b'Java_com_termux_x11_GameMovement_sample', b'Java_com_termux_x11_GameMovement_directions',
                            b'Java_com_termux_x11_GameControls_loginField', b'Java_com_termux_x11_GameControls_loginButton',
+                           b'Java_com_termux_x11_LoginKeyboard_keyAt',
                            b'mobile_prepare', b'mobile_scene', b'mobile_residency', b'mobile_step'):
                 if symbol + b'\0' not in content:
                     raise ValueError(f'Missing native entry {symbol!r} in {name}')

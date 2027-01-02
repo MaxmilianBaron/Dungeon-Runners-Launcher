@@ -36,6 +36,7 @@ public final class GameControls {
     private long startDeadline;
     private int keyboardHeight;
     private boolean attacking;
+    private LoginKeyboard loginKeys;
 
     public GameControls(MainActivity owner) {
         activity = owner;
@@ -349,6 +350,7 @@ public final class GameControls {
     }
 
     public void releaseAll() {
+        if (loginKeys != null) loginKeys.close();
         board.readChat(false);
         stopAssist(false);
         disarm();
@@ -377,7 +379,7 @@ public final class GameControls {
     private final class Surface extends View implements GameTouch.Pointer {
         private int tapGeneration;
 
-        private void showLoginKeyboard(int id) {
+        private void showLoginKeyboard(int id, boolean password) {
             if (keyboardHeight != 0 || !ready() || id != tapGeneration) return;
             LorieView view = activity.getLorieView();
             Rect frame = view.getAvailableRect();
@@ -394,7 +396,7 @@ public final class GameControls {
                     try {
                         if (status == PixelCopy.SUCCESS && id == tapGeneration && ready()
                                 && keyboardHeight == 0 && loginButton(sample.getPixel(3,2), sample.getPixel(28,2)))
-                            view.setKeyboardVisible(true);
+                            loginKeys = LoginKeyboard.open(activity, root, password);
                     } catch (LinkageError unavailable) {
                         // Manual keyboard remains available with a legacy runtime.
                     } finally { sample.recycle(); }
@@ -432,7 +434,8 @@ public final class GameControls {
                     try {
                         if (loginField(horizontal(startX), vertical(startY))) {
                             int id = tapGeneration;
-                            handler.postDelayed(() -> showLoginKeyboard(id), 200);
+                            boolean password = vertical(startY) >= 238;
+                            handler.postDelayed(() -> showLoginKeyboard(id, password), 200);
                         }
                     } catch (LinkageError unavailable) {
                         // The normal click was already delivered.
